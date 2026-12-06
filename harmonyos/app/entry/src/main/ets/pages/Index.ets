@@ -14,12 +14,104 @@ import gds3d from 'libgds3d.so';
 import { picker, fileUri } from '@kit.CoreFileKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import fs from '@ohos.file.fs';
+import { bundleManager, common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+
+// About dialog: application introduction with the upstream project and
+// the open source repository (links open in the system browser)
+@CustomDialog
+struct AboutDialog {
+  // Injected by the framework when the dialog is opened
+  controller: CustomDialogController
+  version: string = '';
+
+  aboutToAppear(): void {
+    try {
+      const info: bundleManager.BundleInfo =
+        bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+      this.version = info.versionName;
+    } catch (error) {
+      console.error(`getBundleInfoForSelfSync failed: ${JSON.stringify(error)}`);
+    }
+  }
+
+  private openLink(url: string): void {
+    const context: common.UIAbilityContext | undefined =
+      AppStorage.get<common.UIAbilityContext>('gds3d_context');
+    if (!context) {
+      return;
+    }
+    context.openLink(url, { appLinkingOnly: false }).catch((error: BusinessError) => {
+      console.error(`openLink failed: code=${error.code} message=${error.message}`);
+    });
+  }
+
+  build() {
+    Column({ space: 16 }) {
+      Column({ space: 4 }) {
+        Text('GDS3D')
+          .fontSize(24)
+          .fontWeight(FontWeight.Bold)
+        Text(this.version === '' ? 'GDSII 芯片版图 3D 查看器' : `GDSII 芯片版图 3D 查看器 · v${this.version}`)
+          .fontSize(14)
+      }
+
+      Text('GDS3D 将 GDSII 格式的集成电路版图文件渲染为直观的三维立体结构，'
+        + '支持图层显示控制、缩放平移、视角旋转与一键定位，'
+        + '帮助工程师高效浏览与分析芯片版图。')
+        .fontSize(14)
+        .lineHeight(22)
+
+      Divider()
+
+      Column({ space: 4 }) {
+        Text('本项目基于以下开源项目开发：')
+          .fontSize(14)
+        Text('https://github.com/trilomix/GDS3D.git')
+          .fontSize(14)
+          .fontColor('#FF0A59F7')
+          .decoration({ type: TextDecorationType.Underline, color: '#660A59F7' })
+          .onClick(() => {
+            this.openLink('https://github.com/trilomix/GDS3D.git');
+          })
+          .margin({ bottom: 8 })
+        Text('开源路径：')
+          .fontSize(14)
+        Text('https://github.com/LACZF/GDS3D.git')
+          .fontSize(14)
+          .fontColor('#FF0A59F7')
+          .decoration({ type: TextDecorationType.Underline, color: '#660A59F7' })
+          .onClick(() => {
+            this.openLink('https://github.com/LACZF/GDS3D.git');
+          })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .width('100%')
+
+      Button('关闭')
+        .width(96)
+        .onClick(() => {
+          this.controller.close();
+        })
+    }
+    .padding(24)
+    .width(360)
+    .alignItems(HorizontalAlign.Center)
+  }
+}
 
 @Entry
 @Component
 struct Index {
   // Scale reported by the previous PinchGesture update (1.0 at gesture start)
   private lastPinchScale: number = 1.0;
+
+  // About dialog (opened from the file menu)
+  aboutDialogController: CustomDialogController = new CustomDialogController({
+    builder: AboutDialog(),
+    autoCancel: true,
+    alignment: DialogAlignment.Center
+  });
 
   // Open the system document picker and return the URI of the selected
   // file, or '' when the user cancelled
@@ -291,6 +383,12 @@ struct Index {
             value: '打开 Tech 文件',
             action: () => {
               this.openTechFile();
+            }
+          },
+          {
+            value: '关于',
+            action: () => {
+              this.aboutDialogController.open();
             }
           }
         ])

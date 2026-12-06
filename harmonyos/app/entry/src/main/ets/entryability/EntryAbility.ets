@@ -35,6 +35,10 @@ export default class EntryAbility extends UIAbility {
 
     AppStorage.setOrCreate('gds3d_exampleProcessFile', exampleProcess);
     AppStorage.setOrCreate('gds3d_exampleGdsFile', exampleGds);
+
+    // Expose the ability context to the UI: the about dialog uses it to
+    // open the project links in the browser
+    AppStorage.setOrCreate('gds3d_context', this.context);
   }
 
   private copyRawFile(rawName: string, dest: string): string {
