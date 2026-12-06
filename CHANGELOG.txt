@@ -4,6 +4,7 @@ New in v2.0:
 - File open menu and startup dialog for GDS and tech files.
 - Touchpad pinch zoom, per-layer display buttons and a locate button.
 - F8 captures a high resolution screenshot saved to the photo gallery.
+- About dialog with the application introduction and project links.
 - New layered GDS3D app icon.
 
 New in v1.9:
