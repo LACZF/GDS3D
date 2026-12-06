@@ -273,6 +273,11 @@ void glDeleteLists(GLuint list, GLsizei range);
 #define GL1C_FONT_DESCENT  (2 * GL1C_FONT_SCALE)
 void gl1c_renderText(GLint x, GLint y, const char *text, const GLfloat color[4]);
 
+// Drop the cached OpenGL ES objects (shaders, VAOs, atlas texture) of a
+// destroyed EGL context. Must be called when the viewer is torn down, so
+// the layer re-creates them on the context of the next start.
+void gl1c_reset(void);
+
 // Core OpenGL ES 3 entry points that need interception. The public GL
 // names are remapped below unless GL1COMPAT_NO_REMAP is defined.
 void gl1c_glEnable(GLenum cap);

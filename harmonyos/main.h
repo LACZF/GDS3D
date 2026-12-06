@@ -105,7 +105,7 @@ public:
 	void onMouseEvent(const GDS3D_MouseEvent &mouseEvent);				// Mouse (HarmonyOS PC / 2-in-1 devices)
 	void onWheelEvent(const GDS3D_WheelEvent &wheelEvent);				// Mouse wheel / touchpad scroll
 	void onKeyEvent(int action, int keycode);					// Keyboard -> engine events
-	void stop();									// Leave the main loop
+	void shutdown();								// Full teardown: release the engine and EGL so the viewer can be restarted
 };
 
 #endif

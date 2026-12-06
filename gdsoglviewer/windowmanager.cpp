@@ -319,6 +319,38 @@ void WindowManager::bringToFront(ListView* window)
 	windows.push_front(window);
 }
 
+// Delete the engine objects. Called by the HarmonyOS port to tear the
+// viewer down completely before starting it again with other files: the
+// world owns GL resources, so this must run while the EGL context is
+// still alive (see Wm_OHOS::shutdown). The destructor sees NULL pointers
+// and does not delete anything twice.
+void WindowManager::ReleaseEngine()
+{
+	if(world)
+	{
+		delete world;
+		world = NULL;
+	}
+	if(process)
+	{
+		delete process;
+		process = NULL;
+	}
+	if(Assembly)
+	{
+		delete Assembly;
+		Assembly = NULL;
+	}
+
+	for(list<ListView*>::iterator l = windows.begin(); l != windows.end(); l++)
+		delete *l;
+	windows.clear();
+
+	topmap = NULL;
+	keymap = NULL;
+	legend = NULL;
+}
+
 void WindowManager::init()
 {
 	// Create the world

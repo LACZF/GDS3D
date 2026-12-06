@@ -107,6 +107,7 @@ public:
 	void draw_info();
 	void resize(int width, int height);
 	void event( int event, int data, int xpos, int ypos , bool shift, bool control, bool alt); // Eventhandler
+	void ReleaseEngine(); // Delete the engine objects (world / process / windows), used by the HarmonyOS restart
 
 	GDSParse_ogl* getWorld() {return world;};
 	GDSProcess* getProcess() {return process;};

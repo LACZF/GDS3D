@@ -26,17 +26,15 @@ export default class EntryAbility extends UIAbility {
       hilog.error(DOMAIN, TAG, 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
     }
 
-    // Copy the bundled example process file and layout from rawfile to the
-    // application files directory, where the native viewer reads them.
+    // Copy the bundled example process file and layout from rawfile to
+    // the application files directory. They are not loaded at startup:
+    // the main page offers them as the "open example" option.
     const filesDir: string = this.context.filesDir;
-    const processFile: string = this.copyRawFile('example.txt', `${filesDir}/example.txt`);
-    const gdsFile: string = this.copyRawFile('example.gds', `${filesDir}/example.gds`);
+    const exampleProcess: string = this.copyRawFile('example.txt', `${filesDir}/example.txt`);
+    const exampleGds: string = this.copyRawFile('example.gds', `${filesDir}/example.gds`);
 
-    AppStorage.setOrCreate('gds3d_processFile', processFile);
-    AppStorage.setOrCreate('gds3d_gdsFile', gdsFile);
-
-    hilog.info(DOMAIN, TAG, 'Ability onCreate, example data ready: %{public}s / %{public}s',
-      processFile, gdsFile);
+    AppStorage.setOrCreate('gds3d_exampleProcessFile', exampleProcess);
+    AppStorage.setOrCreate('gds3d_exampleGdsFile', exampleGds);
   }
 
   private copyRawFile(rawName: string, dest: string): string {

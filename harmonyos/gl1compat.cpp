@@ -1270,6 +1270,14 @@ void gl1c_renderText(GLint x, GLint y, const char *text, const GLfloat color[4])
 // Display lists (stubs, see the comment at the top)
 // ---------------------------------------------------------------------------
 
+// Drop the cached OpenGL ES objects of a destroyed EGL context: the
+// next use re-creates them on the new context (viewer restart)
+void gl1c_reset(void)
+{
+    memset(&gl1c_gl, 0, sizeof(gl1c_gl));
+    memset(&gl1c_text, 0, sizeof(gl1c_text));
+}
+
 GLuint glGenLists(GLsizei range)
 {
     (void) range;

@@ -761,9 +761,23 @@ void Wm_OHOS::onKeyEvent(int action, int keycode)
 		event( EVENT_KEY_UP, key, -1, -1, false, false, false );
 }
 
-void Wm_OHOS::stop()
+// Full teardown so the viewer can be restarted with other files: release
+// the engine objects while the EGL context is still alive (they own GL
+// resources), then release EGL itself and reset the GL1 compatibility
+// layer so it re-creates its objects on the next start
+void Wm_OHOS::shutdown()
 {
 	run = false;
+	active = false;
+
+	if(eglDisplay != EGL_NO_DISPLAY && eglSurface != EGL_NO_SURFACE && eglContext != EGL_NO_CONTEXT)
+		eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext);
+
+	ReleaseEngine();
+
+	deinitEGL();
+
+	gl1c_reset();
 }
 
 // Bridge implementation (see gds3d_bridge.h), called by xcomponent_adapter.cpp
@@ -834,6 +848,14 @@ extern "C" void gds3d_key(int action, int keycode)
 
 extern "C" void gds3d_stop(void)
 {
-	if(g_root != NULL)
-		g_root->stop();
+	if(g_root == NULL)
+		return;
+
+	// Full teardown: the viewer can be started again with other files
+	// (gds3d_main creates a fresh Wm_OHOS)
+	g_root->shutdown();
+
+	delete g_root;
+	g_root = NULL;
+	wm = NULL;
 }

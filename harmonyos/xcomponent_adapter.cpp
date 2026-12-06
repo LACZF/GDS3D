@@ -305,16 +305,19 @@ static void UIInputEventCB(OH_NativeXComponent *component, ArkUI_UIInputEvent *e
 		return;
 	}
 
+	// Touchpad source: Ctrl/Alt held redirects the scroll to the layer
+	// mode and must also mask any pinch value the system synthesizes
+	// from ctrl + wheel
+	uint64_t keys = 0;
+	bool modifierHeld = false;
+	if(OH_ArkUI_UIInputEvent_GetModifierKeyStates(event, &keys) == 0)
+		modifierHeld = (keys & (ARKUI_MODIFIER_KEY_CTRL | ARKUI_MODIFIER_KEY_ALT)) != 0;
+
 	// Touchpad two finger swipe: accumulate the px increments and emit one
 	// small wheel event per step
 	if(delta != 0.0)
 	{
-		uint64_t keys = 0;
-		bool layerMode = false;
-		if(OH_ArkUI_UIInputEvent_GetModifierKeyStates(event, &keys) == 0)
-			layerMode = (keys & (ARKUI_MODIFIER_KEY_CTRL | ARKUI_MODIFIER_KEY_ALT)) != 0;
-
-		double step = layerMode ? GDS3D_TOUCHPAD_LAYER_STEP : GDS3D_TOUCHPAD_STEP;
+		double step = modifierHeld ? GDS3D_TOUCHPAD_LAYER_STEP : GDS3D_TOUCHPAD_STEP;
 
 		g_wheelAccum += delta;
 		if(g_wheelAccum >= step)
@@ -329,8 +332,10 @@ static void UIInputEventCB(OH_NativeXComponent *component, ArkUI_UIInputEvent *e
 		}
 	}
 
-	// Touchpad pinch: zoom in on pinch out, zoom out on pinch in
-	if(pinch > 0.0)
+	// Touchpad pinch: zoom in on pinch out, zoom out on pinch in.
+	// Skipped while Ctrl/Alt is held: the scroll then toggles layers and
+	// the system may synthesize pinch values from ctrl + wheel
+	if(pinch > 0.0 && !modifierHeld)
 	{
 		struct timespec now;
 		clock_gettime(CLOCK_MONOTONIC, &now);
@@ -429,7 +434,10 @@ static napi_value Start(napi_env env, napi_callback_info info)
 // napi: gds3d.stop()
 static napi_value Stop(napi_env env, napi_callback_info info)
 {
+	// Full teardown of the viewer: the next start() (re)launches it,
+	// so clear the launched flag that guards launch()
 	gds3d_stop();
+	g_started = false;
 
 	napi_value result = NULL;
 	napi_get_undefined(env, &result);

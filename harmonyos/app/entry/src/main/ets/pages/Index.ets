@@ -11,6 +11,8 @@
  */
 
 import gds3d from 'libgds3d.so';
+import { picker } from '@kit.CoreFileKit';
+import fs from '@ohos.file.fs';
 
 @Entry
 @Component
@@ -18,8 +20,134 @@ struct Index {
   // Scale reported by the previous PinchGesture update (1.0 at gesture start)
   private lastPinchScale: number = 1.0;
 
+  // Open the system document picker and return the URI of the selected
+  // file, or '' when the user cancelled
+  private async pickDocument(suffixes: string[]): Promise<string> {
+    const context = this.getUIContext().getHostContext();
+    if (!context) {
+      return '';
+    }
+    const docPicker = new picker.DocumentViewPicker(context);
+    const uris: string[] = await docPicker.select({ fileSuffixFilters: suffixes });
+    if (uris.length === 0) {
+      return '';
+    }
+    return uris[0];
+  }
+
+  // Copy the picked file from its URI into the application sandbox,
+  // where the native viewer reads it. Returns the sandbox path.
+  private copyToSandbox(uri: string, destName: string): string {
+    const context = this.getUIContext().getHostContext();
+    if (!context) {
+      return '';
+    }
+    const dest: string = `${context.filesDir}/${destName}`;
+    const src = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+    const dst = fs.openSync(dest, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+    fs.copyFileSync(src.fd, dst.fd);
+    fs.closeSync(src);
+    fs.closeSync(dst);
+    return dest;
+  }
+
+  // Stop the viewer and start it again with the files from AppStorage
+  private restartViewer(): void {
+    gds3d.stop();
+    const processFile: string = AppStorage.get<string>('gds3d_processFile') ?? '';
+    const gdsFile: string = AppStorage.get<string>('gds3d_gdsFile') ?? '';
+    if (processFile !== '' && gdsFile !== '') {
+      gds3d.start(processFile, gdsFile);
+    }
+    // The key callbacks need the focus back on the XComponent
+    try {
+      this.getUIContext().getFocusController().requestFocus('gds3d_surface');
+    } catch (error) {
+      console.error(`requestFocus failed: ${JSON.stringify(error)}`);
+    }
+  }
+
+  // Whether Ctrl is currently held (BaseEvent.getModifierKeyState, API 12).
+  // Ctrl + wheel is synthesized as a pinch gesture by ArkUI: used to
+  // ignore that synthesized pinch, the wheel itself toggles layers.
+  private ctrlHeld(event: GestureEvent): boolean {
+    try {
+      return event.getModifierKeyState !== undefined && event.getModifierKeyState(['Ctrl']);
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // Open the bundled example layout (copied from rawfile by EntryAbility)
+  private openExample(): void {
+    const processFile: string = AppStorage.get<string>('gds3d_exampleProcessFile') ?? '';
+    const gdsFile: string = AppStorage.get<string>('gds3d_exampleGdsFile') ?? '';
+    if (processFile === '' || gdsFile === '') {
+      return;
+    }
+    AppStorage.setOrCreate('gds3d_processFile', processFile);
+    AppStorage.setOrCreate('gds3d_gdsFile', gdsFile);
+    this.restartViewer();
+  }
+
+  // Startup question: open the bundled example or pick files
+  private showStartupDialog(): void {
+    this.getUIContext().showAlertDialog({
+      title: 'GDS3D',
+      message: '打开示例版图，或选择 GDS / Tech 文件？',
+      autoCancel: true,
+      primaryButton: {
+        value: '打开示例',
+        action: () => {
+          this.openExample();
+        }
+      },
+      secondaryButton: {
+        value: '选择文件',
+        action: () => {
+          this.openGdsFile();
+        }
+      },
+      cancel: () => {
+        // Leave the viewer empty; the menu reopens the options
+      }
+    });
+  }
+
+  private async openGdsFile(): Promise<void> {
+    try {
+      const uri: string = await this.pickDocument(['.gds', '.GDS']);
+      if (uri === '') {
+        return;
+      }
+      AppStorage.setOrCreate('gds3d_gdsFile', this.copyToSandbox(uri, 'layout.gds'));
+      // No tech file yet (startup): ask for it before the viewer starts
+      const techFile: string = AppStorage.get<string>('gds3d_processFile') ?? '';
+      if (techFile === '') {
+        await this.openTechFile();
+        return;
+      }
+      this.restartViewer();
+    } catch (error) {
+      console.error(`openGdsFile failed: ${JSON.stringify(error)}`);
+    }
+  }
+
+  private async openTechFile(): Promise<void> {
+    try {
+      const uri: string = await this.pickDocument(['.txt', '.TXT']);
+      if (uri === '') {
+        return;
+      }
+      AppStorage.setOrCreate('gds3d_processFile', this.copyToSandbox(uri, 'tech.txt'));
+      this.restartViewer();
+    } catch (error) {
+      console.error(`openTechFile failed: ${JSON.stringify(error)}`);
+    }
+  }
+
   build() {
-    Column() {
+    Stack({ alignContent: Alignment.TopEnd }) {
       XComponent({
         id: 'gds3d',
         type: XComponentType.SURFACE,
@@ -29,11 +157,6 @@ struct Index {
         .focusable(true)
         .focusOnTouch(true)
         .onLoad(() => {
-          const processFile: string = AppStorage.get<string>('gds3d_processFile') ?? '';
-          const gdsFile: string = AppStorage.get<string>('gds3d_gdsFile') ?? '';
-          if (processFile !== '' && gdsFile !== '') {
-            gds3d.start(processFile, gdsFile);
-          }
           // Key events are only dispatched to the focused component:
           // grab focus so the native key callback receives them
           try {
@@ -41,13 +164,23 @@ struct Index {
           } catch (error) {
             console.error(`requestFocus failed: ${JSON.stringify(error)}`);
           }
+          // No default layout at startup: ask the user to open the
+          // bundled example or to pick the GDS and tech files (the GDS
+          // picker chains to the tech picker while no tech file is
+          // selected). Cancelling leaves the viewer empty; the menu
+          // reopens the options.
+          this.showStartupDialog();
         })
         .onDestroy(() => {
           gds3d.stop();
         })
         // Touchpad pinch is not delivered through the native axis callback
         // on this device: catch it with an ArkUI gesture and forward the
-        // scale increments to the native viewer
+        // scale increments to the native viewer.
+        // Ctrl + mouse wheel is also synthesized as a pinch gesture by
+        // ArkUI (see BaseEvent.axisVertical in the SDK docs): the wheel
+        // itself toggles layers through the axis path, so the
+        // synthesized pinch must not zoom.
         .gesture(
           PinchGesture({ fingers: 2 })
             .onActionStart((event: GestureEvent) => {
@@ -56,9 +189,18 @@ struct Index {
             .onActionUpdate((event: GestureEvent) => {
               const delta: number = event.scale - this.lastPinchScale;
               this.lastPinchScale = event.scale;
-              if (Math.abs(delta) > 0.001) {
-                gds3d.pinch(delta);
+              if (Math.abs(delta) <= 0.001) {
+                return;
               }
+              // Touchscreen two finger pinches are handled by the native
+              // touch path (camera move), only touchpad pinches zoom here
+              if (event.source === SourceType.TouchScreen) {
+                return;
+              }
+              if (this.ctrlHeld(event)) {
+                return;
+              }
+              gds3d.pinch(delta);
             })
             .onActionEnd(() => {
               this.lastPinchScale = 1.0;
@@ -66,6 +208,36 @@ struct Index {
         )
         .width('100%')
         .height('100%')
+
+      // File menu overlay
+      Button('☰')
+        .fontSize(20)
+        .fontColor(Color.White)
+        .width(44)
+        .height(44)
+        .margin(12)
+        .backgroundColor('#66000000')
+        .focusable(false)
+        .bindMenu([
+          {
+            value: '打开示例',
+            action: () => {
+              this.openExample();
+            }
+          },
+          {
+            value: '打开 GDS 文件',
+            action: () => {
+              this.openGdsFile();
+            }
+          },
+          {
+            value: '打开 Tech 文件',
+            action: () => {
+              this.openTechFile();
+            }
+          }
+        ])
     }
     .width('100%')
     .height('100%')
