@@ -1341,6 +1341,44 @@ void GDSParse_ogl::init_viewposition()
 	} /* end init view position */
 }
 
+// Recenter the view on the layout center without changing the viewing
+// angle or the zoom: move the camera so the center of the layout
+// boundary projects onto the middle of the screen, keeping its depth
+// along the view axis (the perceived size of the center stays the
+// same, only the lateral offset is dropped)
+void GDSParse_ogl::center_view()
+{
+	if( !_Objects)
+		return;
+
+	GDSBB Boundary = _topcell->GetTotalBoundary();
+
+	float centreX = (Boundary.max.X + Boundary.min.X)/2;
+	float centreY = (Boundary.max.Y + Boundary.min.Y)/2;
+
+	// View rotation, the same matrix the movement code builds
+	MATRIX4X4 mod;
+	MATRIX4X4 rot;
+	mod.SetRotationAxis( _ry, VECTOR3D(0.0f, 0.0f, 1.0f ));
+	rot.SetRotationAxis( _rx, VECTOR3D(1.0f, 0.0f, 0.0f ));
+	mod = rot * mod;
+
+	// Third row of the rotation: the view axis in world space
+	float axisX = ((GLfloat*)mod)[2];
+	float axisY = ((GLfloat*)mod)[6];
+	float axisZ = ((GLfloat*)mod)[10];
+
+	// Depth of the layout center along the view axis (the layout is in
+	// the z = 0 plane)
+	float depth = (centreX - _x)*axisX + (centreY - _y)*axisY + (0.0f - _z)*axisZ;
+
+	// Same depth, no lateral offset: the center projects onto the
+	// middle of the screen at the same distance as before
+	_x = centreX - axisX*depth;
+	_y = centreY - axisY*depth;
+	_z = 0.0f - axisZ*depth;
+}
+
 void GDSParse_ogl::LockOnUIElement(UIElement* lock)
 {
 	//Disable all uielements except for the lock

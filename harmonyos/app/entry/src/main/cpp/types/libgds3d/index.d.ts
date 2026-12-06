@@ -34,3 +34,9 @@ export const pinch: (scaleDelta: number) => void;
  * @param direction 1 to show one more layer, -1 to hide one layer
  */
 export const layerStep: (direction: number) => void;
+
+/**
+ * Recenter the view on the layout center without changing the
+ * viewing angle or the zoom.
+ */
+export const centerView: () => void;

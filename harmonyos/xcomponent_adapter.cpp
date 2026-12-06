@@ -517,6 +517,18 @@ static napi_value LayerStep(napi_env env, napi_callback_info info)
 	return result;
 }
 
+// napi: gds3d.centerView()
+// Locate button: recenter the view on the layout center without
+// changing the viewing angle or the zoom (engine center_view)
+static napi_value CenterView(napi_env env, napi_callback_info info)
+{
+	gds3d_center_view();
+
+	napi_value result = NULL;
+	napi_get_undefined(env, &result);
+	return result;
+}
+
 napi_value GDS3DAdapterInit(napi_env env, napi_value exports)
 {
 	// Get the OH_NativeXComponent instance that ArkUI passes in the exports
@@ -582,6 +594,10 @@ static napi_value ModuleInit(napi_env env, napi_value exports)
 	napi_value fnLayerStep = NULL;
 	napi_create_function(env, "layerStep", NAPI_AUTO_LENGTH, LayerStep, NULL, &fnLayerStep);
 	napi_set_named_property(env, exports, "layerStep", fnLayerStep);
+
+	napi_value fnCenterView = NULL;
+	napi_create_function(env, "centerView", NAPI_AUTO_LENGTH, CenterView, NULL, &fnCenterView);
+	napi_set_named_property(env, exports, "centerView", fnCenterView);
 
 	// Wire up the XComponent callbacks when the module is loaded through an XComponent
 	return GDS3DAdapterInit(env, exports);

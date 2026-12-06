@@ -264,6 +264,18 @@ struct Index {
           .onClick(() => {
             gds3d.layerStep(-1);
           })
+
+        Button('定位')
+          .fontSize(16)
+          .fontColor(Color.White)
+          .width(56)
+          .height(44)
+          .padding({ left: 2, right: 2 })
+          .backgroundColor('#66000000')
+          .focusable(false)
+          .onClick(() => {
+            gds3d.centerView();
+          })
       }
       .margin({ top: 68, right: 12 })
     }

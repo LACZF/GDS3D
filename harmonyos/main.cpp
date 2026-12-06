@@ -846,6 +846,12 @@ extern "C" void gds3d_key(int action, int keycode)
 		g_root->onKeyEvent(action, keycode);
 }
 
+extern "C" void gds3d_center_view(void)
+{
+	if(g_root != NULL && g_root->getWorld() != NULL)
+		g_root->getWorld()->center_view();
+}
+
 extern "C" void gds3d_stop(void)
 {
 	if(g_root == NULL)

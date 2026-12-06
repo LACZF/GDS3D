@@ -110,6 +110,9 @@ void gds3d_touch(const struct GDS3D_TouchEvent *event);
 void gds3d_mouse(const struct GDS3D_MouseEvent *event);
 void gds3d_wheel(const struct GDS3D_WheelEvent *event);
 void gds3d_key(int action, int keycode);
+// Recenter the view on the layout center without changing the viewing
+// angle or the zoom
+void gds3d_center_view(void);
 void gds3d_stop(void);
 
 #ifdef __cplusplus

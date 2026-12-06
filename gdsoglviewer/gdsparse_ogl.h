@@ -115,6 +115,7 @@ public:
 	void display_perfmon();
 	void gl_square(float x1, float x2, float x3, float x4, int filled);
 	void init_viewposition();
+	void center_view();
 
 	void LockOnUIElement(UIElement* lock);
 };

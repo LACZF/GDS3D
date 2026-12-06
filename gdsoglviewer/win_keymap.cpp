@@ -34,7 +34,7 @@ WinKeymap::WinKeymap()
 	// fit at the current font metrics, clamped to the screen
 	int keymapWidth = 66 * GDS3D_FONT_ADVANCE + 45;
 #ifdef __OHOS__
-	int keymapRows = 38;
+	int keymapRows = 39;
 #else
 	int keymapRows = 34;
 #endif
@@ -87,6 +87,7 @@ WinKeymap::WinKeymap()
 	item->Text = "TOUCHPAD & UI"; AddItem(item);
 	item->Text = "Touchpad Pinch:     Zoom In/Out"; AddItem(item);
 	item->Text = "Layer +/- Buttons:  Show/Hide Layer"; AddItem(item);
+	item->Text = "Locate Button:      Center View (Keep Angle/Zoom)"; AddItem(item);
 #endif
 
 	if (item)
