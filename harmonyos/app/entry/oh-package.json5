@@ -1,0 +1,12 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "GDS3D viewer host module",
+  "main": "",
+  "author": "",
+  "license": "LGPL-2.1-or-later",
+  "dependencies": {
+    "libgds3d.so": "file:./src/main/cpp/types/libgds3d"
+  }
+}
+

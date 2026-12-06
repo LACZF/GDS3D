@@ -363,7 +363,7 @@ void WindowManager::draw_info()
 	
 	// Text
 	render_text(10, 5, "3D GDSII Viewer - University of Twente - IC Design Group", VECTOR4D(1.0f, 1.0f, 1.0f, 1.0f));
-	render_text(screenWidth - 200, 5, "Press <F1> for help", VECTOR4D( 1.0f, 1.0f, 1.0f, 1.0f));
+	render_text(screenWidth - 19 * GDS3D_FONT_ADVANCE - 10, 5, "Press <F1> for help", VECTOR4D( 1.0f, 1.0f, 1.0f, 1.0f));
 }
 
 void WindowManager::resize(int width, int height)

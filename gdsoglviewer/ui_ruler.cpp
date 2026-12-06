@@ -165,24 +165,24 @@ UIRuler::Draw()
 		glColor4f(0.5f, 0.5f, 0.5f, 1.0f);
 		wm->getWorld()->gl_square(wm->screenWidth - 300.0f,wm->screenHeight - 90.0f, wm->screenWidth - 20.0f, wm->screenHeight - 160.0f, 1);
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-		wm->getWorld()->gl_square(wm->screenWidth - 300.0f, wm->screenHeight - 90.0f, wm->screenWidth - 20.0f, wm->screenHeight - 160.0f, 0);
-        
+		wm->getWorld()->gl_square(wm->screenWidth - 23.0f * GDS3D_FONT_ADVANCE - 70.0f, wm->screenHeight - 90.0f, wm->screenWidth - 20.0f, wm->screenHeight - 160.0f, 0);
+
 		// Text
         if(layer){
 		if(length > 0.0)
 		{
 			if(length<1.0)
-				wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 280, wm->screenHeight - 110, "Ruler(%s): %4.0fnm",layer->Name, length*1000);
+				wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 23 * GDS3D_FONT_ADVANCE - 50, wm->screenHeight - 110, "Ruler(%s): %4.0fnm",layer->Name, length*1000);
 			else
-				wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 280, wm->screenHeight - 110, "Ruler(%s): %5.1fum",layer->Name, length);
+				wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 23 * GDS3D_FONT_ADVANCE - 50, wm->screenHeight - 110, "Ruler(%s): %5.1fum",layer->Name, length);
 		}
 		else
 		{
-			wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 280, wm->screenHeight - 110, "Ruler(%s): ",layer->Name);
+			wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 23 * GDS3D_FONT_ADVANCE - 50, wm->screenHeight - 110, "Ruler(%s): ",layer->Name);
 		}
         }
-		wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 280, wm->screenHeight - 130, "Left-Click on Plane");
-		wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 280, wm->screenHeight - 150, "CTRL-Scroll: Change Layer");
+		wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 23 * GDS3D_FONT_ADVANCE - 50, wm->screenHeight - 130, "Left-Click on Plane");
+		wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 23 * GDS3D_FONT_ADVANCE - 50, wm->screenHeight - 150, "CTRL-Scroll: Change Layer");
 
 	}
     

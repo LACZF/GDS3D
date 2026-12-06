@@ -1,0 +1,6 @@
+{
+  "name": "libgds3d.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "GDS3D native module (3D GDSII viewer)"
+}

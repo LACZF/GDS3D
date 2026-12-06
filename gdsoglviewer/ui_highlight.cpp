@@ -241,7 +241,7 @@ UIHighlight::Draw()
         
 		// Draw border
 		float X1, Y1, X2, Y2;
-		X1 = wm->screenWidth - 300.0f;
+		X1 = wm->screenWidth - 26.0f * GDS3D_FONT_ADVANCE - 40.0f;
 		Y1 = wm->screenHeight - 90.0f;
 		X2 = wm->screenWidth - 20.0f;
 		Y2 = wm->screenHeight - 160.0f;
@@ -841,12 +841,12 @@ UIHighlight::drawTracing(bool finish)
 	glColor4f(0.5f, 0.5f, 0.5f, 1.0f);
 	wm->getWorld()->gl_square(wm->screenWidth/2-70.0f, wm->screenHeight/2-36.0f, wm->screenWidth/2+70.0f , wm->screenHeight/2+16.0f, 1);
 	glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-	wm->getWorld()->gl_square(wm->screenWidth/2-70.0f, wm->screenHeight/2-36.0f, wm->screenWidth/2+70.0f , wm->screenHeight/2+16.0f, 0);
+	wm->getWorld()->gl_square(wm->screenWidth/2 - 6.0f * GDS3D_FONT_ADVANCE - 10.0f, wm->screenHeight/2-36.0f, wm->screenWidth/2 + 6.0f * GDS3D_FONT_ADVANCE + 10.0f , wm->screenHeight/2+16.0f, 0);
 
 	// Text
 	glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-	wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth/2 - 40, wm->screenHeight/2-6, "Tracing..");
-	wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth/2 - 60, wm->screenHeight/2-26, "Esc to abort");
+	wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth/2 - 4 * GDS3D_FONT_ADVANCE, wm->screenHeight/2-6, "Tracing..");
+	wm->getWorld()->gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth/2 - 6 * GDS3D_FONT_ADVANCE, wm->screenHeight/2-26, "Esc to abort");
 
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_LIGHTING);

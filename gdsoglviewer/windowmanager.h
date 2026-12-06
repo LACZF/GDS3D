@@ -37,6 +37,14 @@ class htime{
 
 #define GDS3D_VERSION "GDS3D v1.9"
 
+// Character advance (in pixels) of the render_text implementation.
+// The engine uses it to estimate text widths (truncation and layout).
+#ifdef __OHOS__
+#define GDS3D_FONT_ADVANCE 16	// 8x8 font rendered 2x, see gl1compat.h
+#else
+#define GDS3D_FONT_ADVANCE 10	// X11 misc-fixed 10x20 font
+#endif
+
 enum EventType
 {
 	EVENT_BUTTON_DOWN = 0,

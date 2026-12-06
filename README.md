@@ -72,17 +72,19 @@ Optional parameters:
         -v      Verbose output
         -h      Display command-line help
 
-The program can be run in Windows, Linux and MacOS, and each OS has its own executable. The locations of the executables are:
+The program can be run in Windows, Linux, MacOS and HarmonyOS, and each OS has its own executable. The locations of the executables are:
 
         Windows:    <Program folder>\win32\GDS3D.exe
         Linux:      <Program folder>/linux/GDS3D
         MacOS:      <Program folder>/mac/GDS3D
+        HarmonyOS:  <Program folder>/harmonyos/app (application package; the HAP is in entry/build/default/outputs/default/)
 
 There are also run scripts for each OS that will load an example GDSII file in a mock-up process. These files are:
 
         Windows:    <Program folder>\RunWin32.cmd
         Linux:      <Program folder>/RunLinux.sh
         MacOS:      <Program folder>/RunMac.command
+        HarmonyOS:  <Program folder>/RunHarmonyOS.sh
 
 3. Process definition files
 
@@ -240,6 +242,24 @@ Or:
 - Open a terminal to the GDS3D path
 - Run: make -C mac
 - To clean, run: make -C mac clean
+
+For HarmonyOS (OpenHarmony):
+- Install DevEco Studio and the OHOS Native SDK
+- The harmonyos folder contains the native module (libgds3d.so) that implements
+  the GDS3D window manager on an ArkUI XComponent through EGL/OpenGL ES, and a
+  ready-made host application in harmonyos/app (bundle com.example.gds3dapp)
+- To build the installable application package (HAP):
+    cd harmonyos/app
+    devecocli build        # or open harmonyos/app in DevEco Studio
+  The signed HAP is written to
+  harmonyos/app/entry/build/default/outputs/default/entry-default-signed.hap
+- Standalone build of the native module only:
+    cmake -DCMAKE_TOOLCHAIN_FILE=$OHOS_NDK/build/cmake/ohos.toolchain.cmake \
+          -DOHOS_ARCH=arm64-v8a -DOHOS_PLATFORM=OHOS -DOHOS_STL=c++_shared \
+          -B harmonyos/build -S harmonyos
+    cmake --build harmonyos/build
+- See harmonyos/README.md for the host application, the HAP build and for the
+  status of the renderer OpenGL ES port
  
 7. Keymap
 

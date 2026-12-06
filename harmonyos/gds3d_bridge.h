@@ -1,0 +1,116 @@
+//  GDS3D, a program for viewing GDSII files in 3D.
+//  Created by Jasper Velner and Michiel Soer, IC-Design Group, University of Twente: http://icd.el.utwente.nl
+//
+//  Copyright (C) 2026 Bertrand Pigeard
+//  Copyright (C) 2012 IC-Design Group, University of Twente.
+//
+//  Based on gds2pov by Roger Light, http://atchoo.org/gds2pov/ / https://github.com/ralight/gds2pov
+//  Copyright (C) 2004-2008 by Roger Light
+//
+//  This program is free software; you can redistribute it and/or
+//  modify it under the terms of the GNU Lesser General Public
+//  License as published by the Free Software Foundation; either
+//  version 2.1 of the License, or (at your option) any later version.
+//  
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+//  Lesser General Public License for more details.
+//  
+//  You should have received a copy of the GNU Lesser General Public
+//  License along with this program; if not, write to the Free Software
+//  Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+
+#ifndef __GDS3D_BRIDGE_H__
+#define __GDS3D_BRIDGE_H__
+
+// Neutral interface between the HarmonyOS SDK facing XComponent adapter
+// (xcomponent_adapter.cpp) and the GDS3D engine (main.cpp).
+//
+// This header must not include any HarmonyOS SDK header: the SDK key event
+// header defines a global C enum with generic names (KEY_A, KEY_HOME, ...)
+// that collides with the GDS3D EventKey enum (gdsoglviewer/key_list.h).
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define GDS3D_MAX_TOUCH_POINTS 10
+
+// Touch event types (same values as OH_NATIVEXCOMPONENT_DOWN/UP/MOVE/CANCEL)
+#define GDS3D_TOUCH_DOWN 0
+#define GDS3D_TOUCH_UP 1
+#define GDS3D_TOUCH_MOVE 2
+#define GDS3D_TOUCH_CANCEL 3
+
+// Mouse event actions (adapter converts from OH_NATIVEXCOMPONENT_MOUSE_*)
+#define GDS3D_MOUSE_NONE 0
+#define GDS3D_MOUSE_PRESS 1
+#define GDS3D_MOUSE_RELEASE 2
+#define GDS3D_MOUSE_MOVE 3
+#define GDS3D_MOUSE_CANCEL 4
+
+// Mouse buttons (adapter converts from OH_NATIVEXCOMPONENT_*_BUTTON)
+#define GDS3D_BUTTON_NONE -1
+#define GDS3D_BUTTON_LEFT 0
+#define GDS3D_BUTTON_RIGHT 1
+#define GDS3D_BUTTON_MIDDLE 2
+
+struct GDS3D_TouchPoint {
+	int32_t id;
+	float x;
+	float y;
+	bool isPressed;
+};
+
+struct GDS3D_TouchEvent {
+	int32_t id;
+	float x;
+	float y;
+	int type;
+	uint32_t numPoints;
+	struct GDS3D_TouchPoint points[GDS3D_MAX_TOUCH_POINTS];
+};
+
+struct GDS3D_MouseEvent {
+	float x;
+	float y;
+	int action;
+	int button;
+};
+
+// Wheel / scroll event (mouse wheel, touchpad scroll)
+// delta: value of the vertical scroll axis; positive = scrolled backward
+// (wheel down), negative = scrolled forward (wheel up)
+struct GDS3D_WheelEvent {
+	float x;
+	float y;
+	float delta;
+	int ctrl;
+	int alt;
+	int shift;
+};
+
+// Called by the XComponent adapter (xcomponent_adapter.cpp)
+
+// Parse the given process definition and GDSII file and initialize the scene.
+// The native window is the OHNativeWindow of the XComponent surface.
+// Returns 0 on success.
+int gds3d_main(const char *processFile, const char *gdsFile, const char *topcell, void *nativeWindow);
+
+void gds3d_surface_changed(uint64_t width, uint64_t height);
+void gds3d_surface_destroyed(void);
+void gds3d_frame(void);
+void gds3d_touch(const struct GDS3D_TouchEvent *event);
+void gds3d_mouse(const struct GDS3D_MouseEvent *event);
+void gds3d_wheel(const struct GDS3D_WheelEvent *event);
+void gds3d_key(int action, int keycode);
+void gds3d_stop(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -30,8 +30,16 @@ WinKeymap::WinKeymap()
 
 	SetTitle("Keymap");
 	SetScreenSize(wm->screenWidth, wm->screenHeight);
-	SetPos(wm->screenWidth / 2 - 255, wm->screenHeight / 2 - 230);
-	SetSize(510, 460);
+	// Size the window so the longest help line (66 chars) and all 33
+	// rows fit at the current font metrics, clamped to the screen
+	int keymapWidth = 66 * GDS3D_FONT_ADVANCE + 45;
+	int keymapHeight = 33 * 20 + 40;
+	if (keymapWidth > wm->screenWidth - 40)
+		keymapWidth = wm->screenWidth - 40;
+	if (keymapHeight > wm->screenHeight - 60)
+		keymapHeight = wm->screenHeight - 60;
+	SetPos(wm->screenWidth / 2 - keymapWidth / 2, wm->screenHeight / 2 - keymapHeight / 2);
+	SetSize(keymapWidth, keymapHeight);
 	SetSelectionBox(false);
 	SetVisibility(false);
 	SetSorted(false);

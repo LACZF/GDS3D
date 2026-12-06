@@ -1033,9 +1033,9 @@ void ListView::gl_text(GLint x, GLint y, GLfloat red, GLfloat green, GLfloat blu
 	int length = str.length();
 	
 	// Shorten text if it is too wide
-	if (maxwidth > 0 && length > (maxwidth / 10)) {
-		if (maxwidth / 10 > 4)
-			str = str.substr(0, maxwidth / 10 - 3).append(3, '.');
+	if (maxwidth > 0 && length > (maxwidth / GDS3D_FONT_ADVANCE)) {
+		if (maxwidth / GDS3D_FONT_ADVANCE > 4)
+			str = str.substr(0, maxwidth / GDS3D_FONT_ADVANCE - 3).append(3, '.');
 		else
 			str = str.substr(0, 1).append(3, '.');
 	}

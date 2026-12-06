@@ -77,8 +77,10 @@ WinTopmap::WinTopmap()
 	// Initialize ListView
 	SetTitle("Select Top Cell");
 	SetScreenSize(wm->screenWidth, wm->screenHeight);
-	SetPos(wm->screenWidth / 2 - 125, wm->screenHeight / 2 - 300);
-	SetSize(250, 600);
+	int topmapWidth = 25 * GDS3D_FONT_ADVANCE;
+	int topmapHeight = 60 * GDS3D_FONT_ADVANCE;
+	SetPos(wm->screenWidth / 2 - topmapWidth / 2, wm->screenHeight / 2 - topmapHeight / 2);
+	SetSize(topmapWidth, topmapHeight);
 	SetVisibility(false);
 	SetSingleSelect(true);
 	SetSorted(true);

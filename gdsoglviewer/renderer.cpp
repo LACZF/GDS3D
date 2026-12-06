@@ -31,6 +31,9 @@
 
 #if defined(WIN32)
 	#include "glext.h"
+#elif defined(__OHOS__)
+	// The ARB/EXT extension typedefs and enums are provided by the
+	// GL1 compatibility layer included through renderer.h
 #elif !defined(__APPLE__)
 	#include <GL/glx.h>
 #endif
@@ -106,7 +109,7 @@ void
 Renderer::loadGLExtensions()
 {
 #ifndef __APPLE__
-#ifdef WIN32
+#if defined(WIN32)
     // Get Pointers To The GL Functions
 #ifdef GL_ARB_vertex_buffer_object
     glGenBuffersARB = (PFNGLGENBUFFERSARBPROC) wglGetProcAddress("glGenBuffersARB");
@@ -141,6 +144,32 @@ Renderer::loadGLExtensions()
 #endif
 #ifdef GL_EXT_framebuffer_blit
     glBlitFramebufferEXT = (PFNGLBLITFRAMEBUFFERPROC) wglGetProcAddress("glBlitFramebuffer");
+#endif
+#elif defined(__OHOS__)
+    // OpenGL ES 3 has the VBO, FBO, multisample and blit functionality
+    // in core; assign the core entry points directly
+#ifdef GL_ARB_vertex_buffer_object
+    glGenBuffersARB = (PFNGLGENBUFFERSARBPROC) glGenBuffers;
+    glBindBufferARB = (PFNGLBINDBUFFERARBPROC) glBindBuffer;
+    glBufferDataARB = (PFNGLBUFFERDATAARBPROC) glBufferData;
+    glDeleteBuffersARB = (PFNGLDELETEBUFFERSARBPROC) glDeleteBuffers;
+#endif
+#ifdef GL_EXT_framebuffer_object
+    glGenFramebuffersEXT                     = (PFNGLGENFRAMEBUFFERSEXTPROC)                      glGenFramebuffers;
+    glBindFramebufferEXT                     = (PFNGLBINDFRAMEBUFFEREXTPROC)                      glBindFramebuffer;
+    glGenRenderbuffersEXT                    = (PFNGLGENRENDERBUFFERSEXTPROC)                     glGenRenderbuffers;
+    glBindRenderbufferEXT                    = (PFNGLBINDRENDERBUFFEREXTPROC)                     glBindRenderbuffer;
+    glRenderbufferStorageEXT                 = (PFNGLRENDERBUFFERSTORAGEEXTPROC)                  glRenderbufferStorage;
+    glFramebufferRenderbufferEXT             = (PFNGLFRAMEBUFFERRENDERBUFFEREXTPROC)              glFramebufferRenderbuffer;
+    glDeleteRenderbuffersEXT                 = (PFNGLDELETERENDERBUFFERSEXTPROC)                  glDeleteRenderbuffers;
+    glDeleteFramebuffersEXT                  = (PFNGLDELETEFRAMEBUFFERSEXTPROC)                   glDeleteFramebuffers;
+    glCheckFramebufferStatusEXT              = (PFNGLCHECKFRAMEBUFFERSTATUSEXTPROC)               glCheckFramebufferStatus;
+#endif
+#ifdef GL_EXT_framebuffer_multisample
+    glRenderbufferStorageMultisampleEXT      = (PFNGLRENDERBUFFERSTORAGEMULTISAMPLEEXTPROC)       glRenderbufferStorageMultisample;
+#endif
+#ifdef GL_EXT_framebuffer_blit
+    glBlitFramebufferEXT = (PFNGLBLITFRAMEBUFFEREXTPROC) glBlitFramebuffer;
 #endif
 #else
     // Get Pointers To The GL Functions
@@ -475,6 +504,16 @@ Renderer::init()
 #endif
 #endif
     
+#ifdef __OHOS__
+    // VBOs and FBOs are core functionality of OpenGL ES 3, so they do
+    // not appear in the ES extension string; force them on. The fixed
+    // function pipeline (lighting, fog) is emulated by the GL1
+    // compatibility layer on HarmonyOS.
+    enableVBO = true;
+    enableFBO = true;
+    enableShaders = false;
+#endif
+
     //Build first VBO
     firstVBO = new VBO2_t;
     firstVBO->numObjects = 0;
@@ -1106,7 +1145,7 @@ Renderer::tgaGrabScreenSeries(char *filename)
 	imageData = (unsigned char *)malloc(sizeof(unsigned char) * w * h * 3);
     
     // read the pixels from the frame buffer
-	glReadPixels(xmin,ymin,xmax,ymax,GL_RGB,GL_UNSIGNED_BYTE, (GLvoid *)imageData);
+	glReadPixels(xmin,ymin,w,h,GL_RGB,GL_UNSIGNED_BYTE, (GLvoid *)imageData);
     
     // save the image 
 	return(tgaSaveSeries(filename,w,h,24,imageData));

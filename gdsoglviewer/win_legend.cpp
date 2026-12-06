@@ -34,8 +34,10 @@ WinLegend::WinLegend()
 
 	SetTitle("Legend");
 	SetScreenSize(wm->screenWidth, wm->screenHeight);
-	SetPos(20, wm->screenHeight - 400 - 50);
-	SetSize(175, 400);
+	int legendWidth = 12 * GDS3D_FONT_ADVANCE + 55;
+	int legendHeight = 40 * GDS3D_FONT_ADVANCE;
+	SetPos(20, wm->screenHeight - legendHeight - 50);
+	SetSize(legendWidth, legendHeight);
 	SetColorBox(true);
 	SetVisibility(false);
 	SetSingleSelect(false);

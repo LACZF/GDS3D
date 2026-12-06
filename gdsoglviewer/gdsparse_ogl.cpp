@@ -429,7 +429,7 @@ void GDSParse_ogl::gl_drawloading()
 
 	// Text
 	glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-	gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth/2 - 40, wm->screenHeight/2-6, "Loading..");
+	gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth/2 - 4 * GDS3D_FONT_ADVANCE, wm->screenHeight/2-6, "Loading..");
 
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_LIGHTING);
@@ -464,7 +464,7 @@ void GDSParse_ogl::gl_drawcapturing()
 
 	// Text
 	glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-	gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth/2 - 75, wm->screenHeight/2-6, "Screen Captured");
+	gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth/2 - (15 * GDS3D_FONT_ADVANCE) / 2, wm->screenHeight/2-6, "Screen Captured");
 
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_LIGHTING);
@@ -1205,18 +1205,18 @@ void GDSParse_ogl::display_perfmon()
 	glColor4f(0.5f, 0.5f, 0.5f, 1.0f);
 	gl_square(wm->screenWidth - 270.0f, wm->screenHeight - 20.0f, wm->screenWidth - 20.0f, wm->screenHeight - 70.0f, 1);
 	glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-	gl_square(wm->screenWidth - 270.0f, wm->screenHeight - 20.0f, wm->screenWidth - 20.0f, wm->screenHeight - 70.0f, 0);
+	gl_square(wm->screenWidth - 21.0f * GDS3D_FONT_ADVANCE - 40.0f, wm->screenHeight - 20.0f, wm->screenWidth - 20.0f, wm->screenHeight - 70.0f, 0);
 
 	// Text
-	gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 250, wm->screenHeight - 40, "FPS:            %5.1f", drawfps);
+	gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 21 * GDS3D_FONT_ADVANCE - 40, wm->screenHeight - 40, "FPS:            %5.1f", drawfps);
 	if(total_tris < 1000)
-		gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 250, wm->screenHeight - 60, "Triangles: %10d", total_tris);
+		gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 21 * GDS3D_FONT_ADVANCE - 40, wm->screenHeight - 60, "Triangles: %10d", total_tris);
 	else if(total_tris < 1000000)
-		gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 250, wm->screenHeight - 60, "Triangles: %9dK", total_tris/1000);
+		gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 21 * GDS3D_FONT_ADVANCE - 40, wm->screenHeight - 60, "Triangles: %9dK", total_tris/1000);
 	else if(total_tris < 1000000000)
-		gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 250, wm->screenHeight - 60, "Triangles: %9.1fM", total_tris/1000000.0f);
+		gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 21 * GDS3D_FONT_ADVANCE - 40, wm->screenHeight - 60, "Triangles: %9.1fM", total_tris/1000000.0f);
 	else
-		gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 250, wm->screenHeight - 60, "Triangles: %9dG", total_tris/1000000000);
+		gl_printf(1.0f, 1.0f, 1.0f, 0.4f, wm->screenWidth - 21 * GDS3D_FONT_ADVANCE - 40, wm->screenHeight - 60, "Triangles: %9dG", total_tris/1000000000);
 
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_LIGHTING);

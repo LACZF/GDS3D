@@ -1,0 +1,446 @@
+//  GDS3D, a program for viewing GDSII files in 3D.
+//  Created by Jasper Velner and Michiel Soer, IC-Design Group, University of Twente: http://icd.el.utwente.nl
+//
+//  Copyright (C) 2026 Bertrand Pigeard
+//  Copyright (C) 2012 IC-Design Group, University of Twente.
+//
+//  Based on gds2pov by Roger Light, http://atchoo.org/gds2pov/ / https://github.com/ralight/gds2pov
+//  Copyright (C) 2004-2008 by Roger Light
+//
+//  This program is free software; you can redistribute it and/or
+//  modify it under the terms of the GNU Lesser General Public
+//  License as published by the Free Software Foundation; either
+//  version 2.1 of the License, or (at your option) any later version.
+//  
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+//  Lesser General Public License for more details.
+//  
+//  You should have received a copy of the GNU Lesser General Public
+//  License along with this program; if not, write to the Free Software
+//  Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+
+// This unit is the only place that touches the HarmonyOS SDK XComponent API.
+// It converts the SDK events to the neutral types of gds3d_bridge.h and
+// forwards them to the GDS3D engine (main.cpp). It must not include any
+// GDS3D engine header: the engine key enum (gdsoglviewer/key_list.h) collides
+// with the SDK key code enum (ace/xcomponent/native_xcomponent_key_event.h).
+
+#include <string>
+#include <hilog/log.h>
+#include <arkui/ui_input_event.h>
+
+#include "xcomponent_adapter.h"
+#include "gds3d_bridge.h"
+
+#define GDS3D_LOG_DOMAIN 0x003D
+#define GDS3D_LOG_TAG "GDS3D"
+#define GDS3D_LOGI(...) OH_LOG_Print(LOG_APP, LOG_INFO, GDS3D_LOG_DOMAIN, GDS3D_LOG_TAG, __VA_ARGS__)
+#define GDS3D_LOGW(...) OH_LOG_Print(LOG_APP, LOG_WARN, GDS3D_LOG_DOMAIN, GDS3D_LOG_TAG, __VA_ARGS__)
+#define GDS3D_LOGE(...) OH_LOG_Print(LOG_APP, LOG_ERROR, GDS3D_LOG_DOMAIN, GDS3D_LOG_TAG, __VA_ARGS__)
+
+// Arguments passed from ArkTS via gds3d.start()
+static std::string g_processFile;
+static std::string g_gdsFile;
+static std::string g_topcell;
+
+// Surface state
+static bool g_started = false;
+static bool g_hasSurface = false;
+static OHNativeWindow *g_window = NULL;
+
+static void launch()
+{
+	if(g_started || g_window == NULL)
+		return;
+
+	if(gds3d_main(g_processFile.c_str(), g_gdsFile.c_str(), g_topcell.c_str(), g_window) == 0)
+	{
+		g_started = true;
+		GDS3D_LOGI("GDS3D launched with process file %{public}s", g_processFile.c_str());
+	}
+	else
+	{
+		GDS3D_LOGE("GDS3D failed to start");
+	}
+}
+
+// Surface lifecycle and touch callbacks (OH_NativeXComponent_Callback)
+static void OnSurfaceCreatedCB(OH_NativeXComponent *component, void *window)
+{
+	GDS3D_LOGI("XComponent surface created");
+	g_window = (OHNativeWindow *)window;
+	g_hasSurface = true;
+
+	if(!g_processFile.empty() && !g_gdsFile.empty())
+		launch();
+}
+
+static void OnSurfaceChangedCB(OH_NativeXComponent *component, void *window)
+{
+	uint64_t width = 0;
+	uint64_t height = 0;
+	if(OH_NativeXComponent_GetXComponentSize(component, window, &width, &height) == OH_NATIVEXCOMPONENT_RESULT_SUCCESS)
+	{
+		gds3d_surface_changed(width, height);
+	}
+}
+
+static void OnSurfaceDestroyedCB(OH_NativeXComponent *component, void *window)
+{
+	GDS3D_LOGI("XComponent surface destroyed");
+	g_hasSurface = false;
+	g_window = NULL;
+
+	gds3d_surface_destroyed();
+}
+
+static void DispatchTouchEventCB(OH_NativeXComponent *component, void *window)
+{
+	OH_NativeXComponent_TouchEvent sdkEvent;
+	if(OH_NativeXComponent_GetTouchEvent(component, window, &sdkEvent) != OH_NATIVEXCOMPONENT_RESULT_SUCCESS)
+		return;
+
+	// Convert the SDK touch event to the neutral bridge type
+	GDS3D_TouchEvent event;
+
+	event.id = sdkEvent.id;
+	event.x = sdkEvent.x;
+	event.y = sdkEvent.y;
+	switch(sdkEvent.type)
+	{
+	case OH_NATIVEXCOMPONENT_DOWN:
+		event.type = GDS3D_TOUCH_DOWN;
+		break;
+	case OH_NATIVEXCOMPONENT_UP:
+		event.type = GDS3D_TOUCH_UP;
+		break;
+	case OH_NATIVEXCOMPONENT_MOVE:
+		event.type = GDS3D_TOUCH_MOVE;
+		break;
+	case OH_NATIVEXCOMPONENT_CANCEL:
+		event.type = GDS3D_TOUCH_CANCEL;
+		break;
+	default:
+		event.type = -1;
+		break;
+	}
+
+	event.numPoints = sdkEvent.numPoints;
+	if(event.numPoints > GDS3D_MAX_TOUCH_POINTS)
+		event.numPoints = GDS3D_MAX_TOUCH_POINTS;
+	for(uint32_t i=0;i<event.numPoints;i++)
+	{
+		event.points[i].id = sdkEvent.touchPoints[i].id;
+		event.points[i].x = sdkEvent.touchPoints[i].x;
+		event.points[i].y = sdkEvent.touchPoints[i].y;
+		event.points[i].isPressed = sdkEvent.touchPoints[i].isPressed;
+	}
+
+	gds3d_touch(&event);
+}
+
+// Mouse callbacks for devices with a mouse (HarmonyOS PC / 2-in-1)
+static float g_mouseX = 0.0f;
+static float g_mouseY = 0.0f;
+
+static void DispatchMouseEventCB(OH_NativeXComponent *component, void *window)
+{
+	OH_NativeXComponent_MouseEvent sdkEvent;
+	if(OH_NativeXComponent_GetMouseEvent(component, window, &sdkEvent) != OH_NATIVEXCOMPONENT_RESULT_SUCCESS)
+		return;
+
+	// Track the mouse position for the wheel events (axis events do not
+	// report a position)
+	g_mouseX = sdkEvent.x;
+	g_mouseY = sdkEvent.y;
+
+	// Convert the SDK mouse event to the neutral bridge type
+	GDS3D_MouseEvent event;
+
+	event.x = sdkEvent.x;
+	event.y = sdkEvent.y;
+	switch(sdkEvent.action)
+	{
+	case OH_NATIVEXCOMPONENT_MOUSE_PRESS:
+		event.action = GDS3D_MOUSE_PRESS;
+		break;
+	case OH_NATIVEXCOMPONENT_MOUSE_RELEASE:
+		event.action = GDS3D_MOUSE_RELEASE;
+		break;
+	case OH_NATIVEXCOMPONENT_MOUSE_MOVE:
+		event.action = GDS3D_MOUSE_MOVE;
+		break;
+	case OH_NATIVEXCOMPONENT_MOUSE_CANCEL:
+		event.action = GDS3D_MOUSE_CANCEL;
+		break;
+	default:
+		event.action = GDS3D_MOUSE_NONE;
+		break;
+	}
+
+	switch(sdkEvent.button)
+	{
+	case OH_NATIVEXCOMPONENT_LEFT_BUTTON:
+		event.button = GDS3D_BUTTON_LEFT;
+		break;
+	case OH_NATIVEXCOMPONENT_RIGHT_BUTTON:
+		event.button = GDS3D_BUTTON_RIGHT;
+		break;
+	case OH_NATIVEXCOMPONENT_MIDDLE_BUTTON:
+		event.button = GDS3D_BUTTON_MIDDLE;
+		break;
+	default:
+		event.button = GDS3D_BUTTON_NONE;
+		break;
+	}
+
+	gds3d_mouse(&event);
+}
+
+static void DispatchHoverEventCB(OH_NativeXComponent *component, bool isHover)
+{
+	// Hover is not used
+}
+
+// Axis events: mouse wheel and touchpad scroll. The mouse event callback
+// does not deliver wheel input, so this uses the UIInputEvent callback
+// (OH_NativeXComponent_RegisterUIInputEventCallback, axis events only).
+//
+// A mouse wheel reports one callback per notch (value in degrees): emit one
+// wheel event per callback. A touchpad two finger swipe reports many small
+// increments (value in px): accumulate them and emit one small wheel event
+// per GDS3D_TOUCHPAD_STEP pixels of swipe, so the camera follows the fingers
+// (swipe a little, move a little). Each touchpad wheel event is sent in the
+// slow mode of the engine (the same as desktop shift+wheel, a 10x smaller
+// step), otherwise the fixed impulse per wheel event would add up and the
+// camera would fly off during a long swipe.
+#define GDS3D_TOUCHPAD_STEP 15.0
+
+// Ctrl / Alt + touchpad swipe toggles one layer visibility per wheel event:
+// keep a coarse step so layers are not toggled rapid fire
+#define GDS3D_TOUCHPAD_LAYER_STEP 80.0
+
+static double g_wheelAccum = 0.0;
+
+static void sendWheelEvent(double delta, ArkUI_UIInputEvent *event, bool slow)
+{
+	GDS3D_WheelEvent wheelEvent;
+	wheelEvent.x = g_mouseX;
+	wheelEvent.y = g_mouseY;
+	wheelEvent.delta = (float)delta;
+	wheelEvent.ctrl = 0;
+	wheelEvent.alt = 0;
+	wheelEvent.shift = 0;
+
+	uint64_t keys = 0;
+	if(OH_ArkUI_UIInputEvent_GetModifierKeyStates(event, &keys) == 0)
+	{
+		wheelEvent.ctrl = (keys & ARKUI_MODIFIER_KEY_CTRL) ? 1 : 0;
+		wheelEvent.alt = (keys & ARKUI_MODIFIER_KEY_ALT) ? 1 : 0;
+		wheelEvent.shift = (keys & ARKUI_MODIFIER_KEY_SHIFT) ? 1 : 0;
+	}
+
+	// Slow mode: a 10x smaller movement step (engine shift+wheel), unless a
+	// modifier actually redirects the wheel (layer visibility with Ctrl/Alt
+	// or the real shift slow mode is held)
+	if(slow && !wheelEvent.ctrl && !wheelEvent.alt && !wheelEvent.shift)
+		wheelEvent.shift = 1;
+
+	gds3d_wheel(&wheelEvent);
+}
+
+static void UIInputEventCB(OH_NativeXComponent *component, ArkUI_UIInputEvent *event, ArkUI_UIInputEvent_Type type)
+{
+	if(type != ARKUI_UIINPUTEVENT_TYPE_AXIS)
+		return;
+
+	// Vertical scroll axis: positive = backward scrolling (wheel down),
+	// negative = forward scrolling (wheel up)
+	double delta = OH_ArkUI_AxisEvent_GetVerticalAxisValue(event);
+	if(delta == 0.0)
+		return;
+
+	int32_t source = OH_ArkUI_UIInputEvent_GetSourceType(event);
+
+	if(source == UI_INPUT_EVENT_SOURCE_TYPE_MOUSE)
+	{
+		// Mouse wheel: one callback per notch, emit directly
+		sendWheelEvent(delta, event, false);
+		return;
+	}
+
+	// Touchpad two finger swipe: accumulate the px increments and emit one
+	// small wheel event per step
+	uint64_t keys = 0;
+	bool layerMode = false;
+	if(OH_ArkUI_UIInputEvent_GetModifierKeyStates(event, &keys) == 0)
+		layerMode = (keys & (ARKUI_MODIFIER_KEY_CTRL | ARKUI_MODIFIER_KEY_ALT)) != 0;
+
+	double step = layerMode ? GDS3D_TOUCHPAD_LAYER_STEP : GDS3D_TOUCHPAD_STEP;
+
+	g_wheelAccum += delta;
+	if(g_wheelAccum >= step)
+	{
+		sendWheelEvent(step, event, true);
+		g_wheelAccum = 0.0;
+	}
+	else if(g_wheelAccum <= -step)
+	{
+		sendWheelEvent(-step, event, true);
+		g_wheelAccum = 0.0;
+	}
+}
+
+// Key callback
+static void KeyEventCB(OH_NativeXComponent *component, void *window)
+{
+	OH_NativeXComponent_KeyEvent *keyEvent = NULL;
+	if(OH_NativeXComponent_GetKeyEvent(component, &keyEvent) != OH_NATIVEXCOMPONENT_RESULT_SUCCESS || keyEvent == NULL)
+		return;
+
+	OH_NativeXComponent_KeyAction action = OH_NATIVEXCOMPONENT_KEY_ACTION_UNKNOWN;
+	OH_NativeXComponent_KeyCode code = KEY_UNKNOWN;
+	OH_NativeXComponent_GetKeyEventAction(keyEvent, &action);
+	OH_NativeXComponent_GetKeyEventCode(keyEvent, &code);
+
+	GDS3D_LOGI("Key event: action=%{public}d code=%{public}d", (int) action, (int) code);
+
+	gds3d_key((int)action, (int)code);
+}
+
+// Frame callback, runs on every vsync: draw and swap buffers
+static void OnFrameCB(OH_NativeXComponent *component, uint64_t timestamp, uint64_t targetTimestamp)
+{
+	gds3d_frame();
+}
+
+// napi: gds3d.start(processFile, gdsFile [, topcell])
+static napi_value Start(napi_env env, napi_callback_info info)
+{
+	size_t argc = 3;
+	napi_value argv[3] = {NULL, NULL, NULL};
+	napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
+
+	if(argc < 2)
+	{
+		napi_throw_error(env, NULL, "start(processFile: string, gdsFile: string, topcell?: string)");
+		return NULL;
+	}
+
+	char buffer[1024];
+	size_t length = 0;
+
+	napi_get_value_string_utf8(env, argv[0], buffer, sizeof(buffer), &length);
+	g_processFile = buffer;
+
+	napi_get_value_string_utf8(env, argv[1], buffer, sizeof(buffer), &length);
+	g_gdsFile = buffer;
+
+	g_topcell.clear();
+	if(argc >= 3)
+	{
+		napi_valuetype type;
+		napi_typeof(env, argv[2], &type);
+		if(type == napi_string)
+		{
+			napi_get_value_string_utf8(env, argv[2], buffer, sizeof(buffer), &length);
+			g_topcell = buffer;
+		}
+	}
+
+	if(g_hasSurface)
+		launch();
+
+	napi_value result = NULL;
+	napi_get_boolean(env, g_started, &result);
+	return result;
+}
+
+// napi: gds3d.stop()
+static napi_value Stop(napi_env env, napi_callback_info info)
+{
+	gds3d_stop();
+
+	napi_value result = NULL;
+	napi_get_undefined(env, &result);
+	return result;
+}
+
+napi_value GDS3DAdapterInit(napi_env env, napi_value exports)
+{
+	// Get the OH_NativeXComponent instance that ArkUI passes in the exports
+	// when the XComponent is created with libraryname('gds3d')
+	napi_value exportInstance = NULL;
+	if(napi_get_named_property(env, exports, OH_NATIVE_XCOMPONENT_OBJ, &exportInstance) != napi_ok)
+		return exports;
+
+	OH_NativeXComponent *nativeXComponent = NULL;
+	if(napi_unwrap(env, exportInstance, reinterpret_cast<void **>(&nativeXComponent)) != napi_ok)
+		return exports;
+
+	char id[OH_XCOMPONENT_ID_LEN_MAX + 1] = {};
+	uint64_t idSize = OH_XCOMPONENT_ID_LEN_MAX + 1;
+	if(OH_NativeXComponent_GetXComponentId(nativeXComponent, id, &idSize) != OH_NATIVEXCOMPONENT_RESULT_SUCCESS)
+	{
+		GDS3D_LOGE("GetXComponentId failed");
+		return exports;
+	}
+	GDS3D_LOGI("Registering GDS3D on XComponent %{public}s", id);
+
+	// Surface lifecycle and touch events
+	static OH_NativeXComponent_Callback callback;
+	callback.OnSurfaceCreated = OnSurfaceCreatedCB;
+	callback.OnSurfaceChanged = OnSurfaceChangedCB;
+	callback.OnSurfaceDestroyed = OnSurfaceDestroyedCB;
+	callback.DispatchTouchEvent = DispatchTouchEventCB;
+	OH_NativeXComponent_RegisterCallback(nativeXComponent, &callback);
+
+	// Mouse events (devices with a mouse)
+	static OH_NativeXComponent_MouseEvent_Callback mouseCallback;
+	mouseCallback.DispatchMouseEvent = DispatchMouseEventCB;
+	mouseCallback.DispatchHoverEvent = DispatchHoverEventCB;
+	OH_NativeXComponent_RegisterMouseEventCallback(nativeXComponent, &mouseCallback);
+
+	// Axis events: mouse wheel / touchpad scroll
+	OH_NativeXComponent_RegisterUIInputEventCallback(nativeXComponent, UIInputEventCB, ARKUI_UIINPUTEVENT_TYPE_AXIS);
+
+	// Keyboard events
+	OH_NativeXComponent_RegisterKeyEventCallback(nativeXComponent, KeyEventCB);
+
+	// Draw on every vsync
+	OH_NativeXComponent_RegisterOnFrameCallback(nativeXComponent, OnFrameCB);
+
+	return exports;
+}
+
+static napi_value ModuleInit(napi_env env, napi_value exports)
+{
+	// Export start/stop so ArkTS can drive the viewer
+	napi_value fnStart = NULL;
+	napi_create_function(env, "start", NAPI_AUTO_LENGTH, Start, NULL, &fnStart);
+	napi_set_named_property(env, exports, "start", fnStart);
+
+	napi_value fnStop = NULL;
+	napi_create_function(env, "stop", NAPI_AUTO_LENGTH, Stop, NULL, &fnStop);
+	napi_set_named_property(env, exports, "stop", fnStop);
+
+	// Wire up the XComponent callbacks when the module is loaded through an XComponent
+	return GDS3DAdapterInit(env, exports);
+}
+
+static napi_module gds3dModule = {
+	.nm_version = 1,
+	.nm_flags = 0,
+	.nm_filename = NULL,
+	.nm_register_func = ModuleInit,
+	.nm_modname = "gds3d",
+	.nm_priv = NULL,
+	.reserved = { 0 },
+};
+
+extern "C" __attribute__((constructor)) void GDS3DRegisterModule(void)
+{
+	napi_module_register(&gds3dModule);
+}

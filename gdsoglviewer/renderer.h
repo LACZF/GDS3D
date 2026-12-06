@@ -32,8 +32,12 @@
 #endif
 #ifdef __APPLE__
     #include <OpenGL/gl.h>
+#elif defined(__OHOS__)
+    // HarmonyOS (OpenHarmony) only provides OpenGL ES through EGL; the
+    // GL1 compatibility layer provides the fixed function API subset
+    #include "../harmonyos/gl1compat.h"
 #else
-    #include <GL/gl.h>
+	#include <GL/gl.h>
 #endif
 
 #ifndef __APPLE__
