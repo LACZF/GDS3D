@@ -29,7 +29,20 @@ if [ ! -f "$HAP_FILE" ]; then
 	exit 1
 fi
 
-hdc app install "$HAP_FILE" || exit 1
+TARGETS=$(hdc list targets 2>/dev/null | tr -d '\r' | grep -v '^\[Empty\]$' | grep -v '^$')
+if [ -z "$TARGETS" ]; then
+	echo "No device connected (hdc list targets is empty)."
+	echo "Connect the device via USB or enable wireless debugging first."
+	exit 1
+fi
+
+INSTALL_OUT=$(hdc app install "$HAP_FILE" 2>&1)
+INSTALL_STATUS=$?
+echo "$INSTALL_OUT"
+if [ $INSTALL_STATUS -ne 0 ] || echo "$INSTALL_OUT" | grep -q "\[Fail\]"; then
+	echo "Install failed"
+	exit 1
+fi
 
 # Start the application
 hdc shell aa start -b $BUNDLE_NAME -a EntryAbility
