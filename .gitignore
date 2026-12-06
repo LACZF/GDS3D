@@ -16,6 +16,9 @@ win32/Release-XP/GDS3D.tlog/unsuccessfulbuild
 # Local signing config with personal passwords
 harmonyos/app/build-profile.json5
 
+# Release archives
+/release/
+
 # Prerequisites
 *.d
 
