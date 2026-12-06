@@ -238,6 +238,34 @@ struct Index {
             }
           }
         ])
+
+      // Per layer display stepping, same as Ctrl + mouse wheel
+      Column({ space: 12 }) {
+        Button('＋层')
+          .fontSize(16)
+          .fontColor(Color.White)
+          .width(56)
+          .height(44)
+          .padding({ left: 2, right: 2 })
+          .backgroundColor('#66000000')
+          .focusable(false)
+          .onClick(() => {
+            gds3d.layerStep(1);
+          })
+
+        Button('−层')
+          .fontSize(16)
+          .fontColor(Color.White)
+          .width(56)
+          .height(44)
+          .padding({ left: 2, right: 2 })
+          .backgroundColor('#66000000')
+          .focusable(false)
+          .onClick(() => {
+            gds3d.layerStep(-1);
+          })
+      }
+      .margin({ top: 68, right: 12 })
     }
     .width('100%')
     .height('100%')

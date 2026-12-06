@@ -25,3 +25,12 @@ export const stop: () => void;
  * @param scaleDelta scale increment since the previous call
  */
 export const pinch: (scaleDelta: number) => void;
+
+/**
+ * Step the per layer display of the viewer: a positive direction
+ * shows the first hidden layer, a negative one hides the last shown
+ * layer (same as Ctrl + mouse wheel).
+ *
+ * @param direction 1 to show one more layer, -1 to hide one layer
+ */
+export const layerStep: (direction: number) => void;

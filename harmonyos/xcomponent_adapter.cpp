@@ -480,6 +480,43 @@ static napi_value Pinch(napi_env env, napi_callback_info info)
 	return result;
 }
 
+// napi: gds3d.layerStep(direction)
+// Per layer display stepping for the UI buttons: synthesizes the
+// ctrl + wheel event the engine already handles (data 2 shows the
+// first hidden layer, data 3 hides the last shown one)
+static napi_value LayerStep(napi_env env, napi_callback_info info)
+{
+	size_t argc = 1;
+	napi_value argv[1] = {NULL};
+	napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
+
+	if(argc < 1)
+	{
+		napi_throw_error(env, NULL, "layerStep(direction: number)");
+		return NULL;
+	}
+
+	int32_t direction = 0;
+	napi_get_value_int32(env, argv[0], &direction);
+
+	GDS3D_WheelEvent wheelEvent;
+	wheelEvent.x = g_mouseX;
+	wheelEvent.y = g_mouseY;
+	// main.cpp maps a negative wheel delta to the engine data 2 (show
+	// the first hidden layer) and a positive one to data 3 (hide the
+	// last shown layer)
+	wheelEvent.delta = (direction > 0) ? -1.0f : 1.0f;
+	wheelEvent.ctrl = 1;
+	wheelEvent.alt = 0;
+	wheelEvent.shift = 0;
+	wheelEvent.zoom = 0;
+	gds3d_wheel(&wheelEvent);
+
+	napi_value result = NULL;
+	napi_get_undefined(env, &result);
+	return result;
+}
+
 napi_value GDS3DAdapterInit(napi_env env, napi_value exports)
 {
 	// Get the OH_NativeXComponent instance that ArkUI passes in the exports
@@ -541,6 +578,10 @@ static napi_value ModuleInit(napi_env env, napi_value exports)
 	napi_value fnPinch = NULL;
 	napi_create_function(env, "pinch", NAPI_AUTO_LENGTH, Pinch, NULL, &fnPinch);
 	napi_set_named_property(env, exports, "pinch", fnPinch);
+
+	napi_value fnLayerStep = NULL;
+	napi_create_function(env, "layerStep", NAPI_AUTO_LENGTH, LayerStep, NULL, &fnLayerStep);
+	napi_set_named_property(env, exports, "layerStep", fnLayerStep);
 
 	// Wire up the XComponent callbacks when the module is loaded through an XComponent
 	return GDS3DAdapterInit(env, exports);
