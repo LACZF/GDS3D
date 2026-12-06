@@ -40,3 +40,12 @@ export const layerStep: (direction: number) => void;
  * viewing angle or the zoom.
  */
 export const centerView: () => void;
+
+/**
+ * Register a listener called with the sandbox path of every screenshot
+ * saved by the viewer (F8), so the UI can copy it into the system
+ * photo gallery.
+ *
+ * @param callback called with the absolute path of the saved image
+ */
+export const onScreenshot: (callback: (path: string) => void) => void;

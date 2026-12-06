@@ -165,6 +165,13 @@ public:
     int                 tgaSave(char* filename, short int width, short int height, unsigned char pixelDepth,unsigned char* imageData);
 	int                 tgaSaveSeries(char* filename, short int width, short int height, unsigned char	pixelDepth,unsigned char* imageData);
 	int                 tgaGrabScreenSeries(char *filename);
+#ifdef __OHOS__
+    // PNG image save (HarmonyOS: saved into the application sandbox
+    // then copied into the system photo gallery by the UI; TGA cannot
+    // be opened by the system gallery)
+    int                 pngSaveSeries(char* filename, int width, int height, unsigned char* imageData, char *savedPath, unsigned int savedPathSize);
+    int                 pngGrabScreenSeries(char *filename, char *savedPath, unsigned int savedPathSize);
+#endif
     
     bool        wireframe; // Wireframe rendering
 

@@ -113,6 +113,10 @@ void gds3d_key(int action, int keycode);
 // Recenter the view on the layout center without changing the viewing
 // angle or the zoom
 void gds3d_center_view(void);
+// Set the callback invoked with the absolute path of every screenshot
+// saved by the engine (F8) so the adapter can copy it into the system
+// photo gallery
+void gds3d_set_screenshot_callback(void (*callback)(const char *path));
 void gds3d_stop(void);
 
 #ifdef __cplusplus

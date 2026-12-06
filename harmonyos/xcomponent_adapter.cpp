@@ -46,6 +46,11 @@ static std::string g_processFile;
 static std::string g_gdsFile;
 static std::string g_topcell;
 
+// ArkTS callback (gds3d.onScreenshot) invoked with the sandbox path of
+// every screenshot saved by the engine so the UI can copy it into the
+// system photo gallery
+static napi_threadsafe_function g_screenshotTsfn = NULL;
+
 // Surface state
 static bool g_started = false;
 static bool g_hasSurface = false;
@@ -529,6 +534,74 @@ static napi_value CenterView(napi_env env, napi_callback_info info)
 	return result;
 }
 
+// Runs on the ArkTS thread for every screenshot saved by the engine:
+// calls the JS listener registered with gds3d.onScreenshot(path)
+static void ScreenshotTsfnCall(napi_env env, napi_value jsCallback, void *context, void *data)
+{
+	// data is a strdup'ed path owned by this call
+	napi_value path = NULL;
+	napi_value undefined = NULL;
+	if(napi_create_string_utf8(env, (const char *)data, NAPI_AUTO_LENGTH, &path) != napi_ok)
+	{
+		free(data);
+		return;
+	}
+	napi_get_undefined(env, &undefined);
+	napi_call_function(env, undefined, jsCallback, 1, &path, NULL);
+	free(data);
+}
+
+// Engine callback: a screenshot was saved, forward its path to ArkTS
+static void ScreenshotSavedCallback(const char *path)
+{
+	if(g_screenshotTsfn == NULL || path == NULL)
+		return;
+
+	char *data = strdup(path);
+	if(data == NULL)
+		return;
+	if(napi_call_threadsafe_function(g_screenshotTsfn, data, napi_tsfn_nonblocking) != napi_ok)
+		free(data);
+}
+
+// napi: gds3d.onScreenshot(callback)
+// Register the ArkTS listener called with the path of every screenshot
+// saved by the engine (F8)
+static napi_value OnScreenshot(napi_env env, napi_callback_info info)
+{
+	size_t argc = 1;
+	napi_value argv[1] = {NULL};
+	napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
+
+	if(argc < 1)
+	{
+		napi_throw_error(env, NULL, "onScreenshot(callback: (path: string) => void)");
+		return NULL;
+	}
+
+	napi_value resourceName = NULL;
+	napi_create_string_utf8(env, "gds3dScreenshot", NAPI_AUTO_LENGTH, &resourceName);
+
+	napi_threadsafe_function tsfn = NULL;
+	if(napi_create_threadsafe_function(env, argv[0], NULL, resourceName,
+		0, 1, NULL, NULL, NULL, ScreenshotTsfnCall, &tsfn) != napi_ok)
+	{
+		napi_throw_error(env, NULL, "onScreenshot: could not create the callback");
+		return NULL;
+	}
+
+	if(g_screenshotTsfn != NULL)
+		napi_release_threadsafe_function(g_screenshotTsfn, napi_tsfn_release);
+	g_screenshotTsfn = tsfn;
+
+	// Tell the engine to report every saved screenshot
+	gds3d_set_screenshot_callback(ScreenshotSavedCallback);
+
+	napi_value result = NULL;
+	napi_get_undefined(env, &result);
+	return result;
+}
+
 napi_value GDS3DAdapterInit(napi_env env, napi_value exports)
 {
 	// Get the OH_NativeXComponent instance that ArkUI passes in the exports
@@ -598,6 +671,10 @@ static napi_value ModuleInit(napi_env env, napi_value exports)
 	napi_value fnCenterView = NULL;
 	napi_create_function(env, "centerView", NAPI_AUTO_LENGTH, CenterView, NULL, &fnCenterView);
 	napi_set_named_property(env, exports, "centerView", fnCenterView);
+
+	napi_value fnOnScreenshot = NULL;
+	napi_create_function(env, "onScreenshot", NAPI_AUTO_LENGTH, OnScreenshot, NULL, &fnOnScreenshot);
+	napi_set_named_property(env, exports, "onScreenshot", fnOnScreenshot);
 
 	// Wire up the XComponent callbacks when the module is loaded through an XComponent
 	return GDS3DAdapterInit(env, exports);

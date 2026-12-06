@@ -112,6 +112,7 @@ find_library(napi-lib libace_napi.z.so)
 find_library(egl-lib libEGL.so)
 find_library(gles-lib libGLESv3.so)
 find_library(native-window-lib libnative_window.so)
+find_library(z-lib libz.so)
 
 target_link_libraries(${MODULE_NAME} PUBLIC
     ${ace-lib}
@@ -120,6 +121,7 @@ target_link_libraries(${MODULE_NAME} PUBLIC
     ${egl-lib}
     ${gles-lib}
     ${native-window-lib}
+    ${z-lib}
 )
 
 if(GDS3D_BUILD_RENDERER)

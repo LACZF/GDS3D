@@ -11,7 +11,8 @@
  */
 
 import gds3d from 'libgds3d.so';
-import { picker } from '@kit.CoreFileKit';
+import { picker, fileUri } from '@kit.CoreFileKit';
+import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import fs from '@ohos.file.fs';
 
 @Entry
@@ -143,6 +144,61 @@ struct Index {
       this.restartViewer();
     } catch (error) {
       console.error(`openTechFile failed: ${JSON.stringify(error)}`);
+    }
+  }
+
+  // Register the screenshot listener: the native engine reports the
+  // sandbox path of every F8 capture so it can be copied to the gallery
+  aboutToAppear(): void {
+    gds3d.onScreenshot((path: string) => {
+      this.saveToGallery(path);
+    });
+  }
+
+  // Ask the user to save a screenshot into the system photo gallery:
+  // showAssetsCreationDialog (API 12) pops the system save
+  // authorization dialog and returns the created media URIs; the file
+  // content must then be copied into the returned URI by the app
+  // itself (no permission is needed in module.json5)
+  private async saveToGallery(path: string): Promise<void> {
+    const context = this.getUIContext().getHostContext();
+    if (!context) {
+      return;
+    }
+    try {
+      const helper: photoAccessHelper.PhotoAccessHelper =
+        photoAccessHelper.getPhotoAccessHelper(context);
+      const configs: Array<photoAccessHelper.PhotoCreationConfig> = [
+        {
+          title: 'GDS3D',
+          fileNameExtension: 'png',
+          photoType: photoAccessHelper.PhotoType.IMAGE
+        }
+      ];
+      const created: Array<string> = await helper.showAssetsCreationDialog(
+        [fileUri.getUriFromPath(path)], configs);
+      if (created.length === 0) {
+        // The user cancelled the save; the file stays in the sandbox
+        return;
+      }
+      // Copy the sandbox screenshot into the created media asset
+      const src = fs.openSync(path, fs.OpenMode.READ_ONLY);
+      const dst = fs.openSync(created[0], fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE);
+      fs.copyFileSync(src.fd, dst.fd);
+      fs.closeSync(src);
+      fs.closeSync(dst);
+      this.showToast('截图已保存到图片库');
+    } catch (error) {
+      console.error(`saveToGallery failed: ${JSON.stringify(error)}`);
+      this.showToast('保存到图片库失败，截图保留在应用目录');
+    }
+  }
+
+  private showToast(message: string): void {
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: message, duration: 3000 });
+    } catch (error) {
+      console.error(`showToast failed: ${JSON.stringify(error)}`);
     }
   }
 

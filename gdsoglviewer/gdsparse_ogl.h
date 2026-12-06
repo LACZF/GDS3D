@@ -123,6 +123,14 @@ public:
 extern MATRIX4X4 worldview; // Please make a camera object and move this there
 extern MATRIX4X4 projection;
 
+// Set the base path (absolute, without extension or series number) used
+// by the F8 screenshot capture
+void set_screenshot_base(const char *base);
+
+// Set the callback invoked with the absolute path of every screenshot
+// saved on HarmonyOS (photo gallery integration)
+void set_screenshot_callback(void (*callback)(const char *path));
+
 #endif // __GDSPARSE_OGL_H__
 
 

@@ -45,6 +45,27 @@ MATRIX4X4 projection;
 float capture_timer = 0.0;
 int capture_width = 1920*2;
 int capture_height = 1080*2;
+// Base path (absolute, without extension or series number) of the F8
+// screenshot captures; the platform code points it at a writable
+// directory, the engine appends "<number>.<ext>"
+static char screenshot_base[512] = "gds/screenshot";
+
+void set_screenshot_base(const char *base)
+{
+	if(base == NULL)
+		return;
+	snprintf(screenshot_base, sizeof(screenshot_base), "%s", base);
+}
+
+// Called by the engine with the absolute path of every screenshot
+// saved on HarmonyOS, so the platform can copy it into the system
+// photo gallery
+static void (*screenshot_callback)(const char *path) = NULL;
+
+void set_screenshot_callback(void (*callback)(const char *path))
+{
+	screenshot_callback = callback;
+}
 
 GDSParse_ogl::GDSParse_ogl(class GDSProcess *process, bool generate_process) : GDSParse(process, generate_process)
 {
@@ -1113,7 +1134,21 @@ void GDSParse_ogl::gl_event( int event, int data, int xpos, int ypos , bool shif
 			gl_draw_world(capture_width, capture_height, true);
 			renderer.blitFramebuffer(capture_width, capture_height);
 			capture_timer = 1.0; // 1 second
+#ifdef __OHOS__
+			// Save as PNG into the absolute path configured by the
+			// platform: the relative "gds/" directory does not exist
+			// in the HarmonyOS application sandbox and TGA images
+			// cannot be opened by the system gallery. The callback
+			// lets the platform copy the file into the photo gallery.
+			{
+				char savedPath[600];
+				if(renderer.pngGrabScreenSeries(screenshot_base, savedPath, sizeof(savedPath)) == 1
+					&& screenshot_callback != NULL)
+					screenshot_callback(savedPath);
+			}
+#else
 			renderer.tgaGrabScreenSeries((char *)"gds/screenshot");
+#endif
 			renderer.onlineFramebuffer();
 			break;
 		case KEY_LSHIFT:

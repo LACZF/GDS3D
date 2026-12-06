@@ -34,6 +34,7 @@
 #elif defined(__OHOS__)
 	// The ARB/EXT extension typedefs and enums are provided by the
 	// GL1 compatibility layer included through renderer.h
+	#include <zlib.h> // PNG screenshot compression
 #elif !defined(__APPLE__)
 	#include <GL/glx.h>
 #endif
@@ -619,6 +620,20 @@ Renderer::setWireframe(bool enable)
 bool				
 Renderer::offlineFramebuffer(int width, int height)
 {
+	// OpenGL ES 3 requires sized internal formats in
+	// glRenderbufferStorage: the unsized GL_RGB / GL_RGBA /
+	// GL_DEPTH_COMPONENT used on desktop are rejected with
+	// GL_INVALID_ENUM, leaving the capture framebuffer incomplete and
+	// the captured image black
+#ifdef __OHOS__
+	const GLenum captureBlitFormat = GL_RGB8;
+	const GLenum captureColorFormat = GL_RGBA8;
+	const GLenum captureDepthFormat = GL_DEPTH_COMPONENT24;
+#else
+	const GLenum captureBlitFormat = GL_RGB;
+	const GLenum captureColorFormat = GL_RGBA;
+	const GLenum captureDepthFormat = GL_DEPTH_COMPONENT;
+#endif
 	if(enableFBO)
 	{
 #ifdef GL_EXT_framebuffer_object
@@ -629,7 +644,7 @@ Renderer::offlineFramebuffer(int width, int height)
 			glGenRenderbuffersEXT(1, &RBO2_color);
             
 			glBindRenderbufferEXT(GL_RENDERBUFFER_EXT, RBO2_color);
-			glRenderbufferStorageEXT(GL_RENDERBUFFER_EXT, GL_RGB, width, height);
+			glRenderbufferStorageEXT(GL_RENDERBUFFER_EXT, captureBlitFormat, width, height);
             
 			if(glGetError()==GL_OUT_OF_MEMORY)
 			{
@@ -653,11 +668,11 @@ Renderer::offlineFramebuffer(int width, int height)
 #ifdef GL_EXT_framebuffer_multisample
 #ifdef GL_EXT_framebuffer_blit
 		if(enableMultiSample)
-			glRenderbufferStorageMultisampleEXT(GL_RENDERBUFFER_EXT, 4, GL_DEPTH_COMPONENT, width, height);
+			glRenderbufferStorageMultisampleEXT(GL_RENDERBUFFER_EXT, 4, captureDepthFormat, width, height);
 		else
 #endif
 #endif
-			glRenderbufferStorageEXT(GL_RENDERBUFFER_EXT, GL_DEPTH_COMPONENT, width, height);
+			glRenderbufferStorageEXT(GL_RENDERBUFFER_EXT, captureDepthFormat, width, height);
 		if(glGetError()==GL_OUT_OF_MEMORY)
 		{
 			glDeleteFramebuffersEXT(1, &FBO2);
@@ -675,11 +690,11 @@ Renderer::offlineFramebuffer(int width, int height)
 #ifdef GL_EXT_framebuffer_multisample
 #ifdef GL_EXT_framebuffer_blit
 		if(enableMultiSample)
-			glRenderbufferStorageMultisampleEXT(GL_RENDERBUFFER_EXT, 4, GL_RGBA, width, height);
+			glRenderbufferStorageMultisampleEXT(GL_RENDERBUFFER_EXT, 4, captureColorFormat, width, height);
 		else
 #endif
 #endif
-			glRenderbufferStorageEXT(GL_RENDERBUFFER_EXT, GL_RGBA, width, height);
+			glRenderbufferStorageEXT(GL_RENDERBUFFER_EXT, captureColorFormat, width, height);
 		if(glGetError()==GL_OUT_OF_MEMORY)
 		{
 			glDeleteFramebuffersEXT(1, &FBO2);
@@ -696,6 +711,21 @@ Renderer::offlineFramebuffer(int width, int height)
 		glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, FBO);
 		glFramebufferRenderbufferEXT(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_RENDERBUFFER_EXT, RBO_color);
 		glFramebufferRenderbufferEXT(GL_FRAMEBUFFER_EXT, GL_DEPTH_ATTACHMENT_EXT, GL_RENDERBUFFER_EXT, RBO_depth);
+#ifdef __OHOS__
+		// Fall back to a plain screen capture when the capture
+		// framebuffer is incomplete instead of grabbing a black image
+		if(glCheckFramebufferStatusEXT(GL_FRAMEBUFFER_EXT) != GL_FRAMEBUFFER_COMPLETE)
+		{
+			glDeleteFramebuffersEXT(1, &FBO2);
+			glDeleteRenderbuffersEXT(1, &RBO2_color);
+			glDeleteFramebuffersEXT(1, &FBO);
+			glDeleteRenderbuffersEXT(1, &RBO_color);
+			glDeleteRenderbuffersEXT(1, &RBO_depth);
+			glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0);
+			v_printf(2, "Capture framebuffer incomplete, capturing the screen instead.\n");
+			return false;
+		}
+#endif
 		glClearColor( 0.0f, 0.0f, 0.0f, 1.0f );
 #endif
 		return true;
@@ -1148,6 +1178,147 @@ Renderer::tgaGrabScreenSeries(char *filename)
 	glReadPixels(xmin,ymin,w,h,GL_RGB,GL_UNSIGNED_BYTE, (GLvoid *)imageData);
     
     // save the image 
-	return(tgaSaveSeries(filename,w,h,24,imageData));
+    return(tgaSaveSeries(filename,w,h,24,imageData));
 }
+
+#ifdef __OHOS__
+
+// Write a PNG chunk: 4 byte big endian length, the chunk type, the
+// data and the CRC32 of type + data
+static void
+png_write_chunk(FILE *file, const char *type, const unsigned char *data, unsigned int length)
+{
+	unsigned char buf[4];
+	unsigned long crc;
+
+	buf[0] = (length >> 24) & 0xff;
+	buf[1] = (length >> 16) & 0xff;
+	buf[2] = (length >> 8) & 0xff;
+	buf[3] = length & 0xff;
+	fwrite(buf, sizeof(unsigned char), 4, file);
+
+	fwrite(type, sizeof(char), 4, file);
+
+	crc = crc32(0L, Z_NULL, 0);
+	crc = crc32(crc, (const unsigned char *)type, 4);
+	if(length > 0 && data != NULL)
+	{
+		fwrite(data, sizeof(unsigned char), length, file);
+		crc = crc32(crc, data, length);
+	}
+
+	buf[0] = (crc >> 24) & 0xff;
+	buf[1] = (crc >> 16) & 0xff;
+	buf[2] = (crc >> 8) & 0xff;
+	buf[3] = crc & 0xff;
+	fwrite(buf, sizeof(unsigned char), 4, file);
+}
+
+// saves an array of pixels as a PNG image (8 bit truecolor RGB)
+int
+Renderer::pngSaveSeries(char* filename, int width, int height, unsigned char* imageData, char *savedPath, unsigned int savedPathSize)
+{
+	char *newFilename;
+	FILE *file;
+	unsigned char *idat;
+	unsigned char *compressed;
+	unsigned char ihdr[13];
+	uLongf compressedSize;
+	unsigned long stride;
+	int y;
+
+	newFilename = (char *)malloc(sizeof(char) * strlen(filename) + 16);
+	sprintf(newFilename, "%s%d.png", filename, savedImages);
+
+	file = fopen(newFilename, "wb");
+	if(file == NULL)
+	{
+		v_printf(1, "Screenshot saving failed (%s)\n", newFilename);
+		free(newFilename);
+		return(0);
+	}
+
+	// PNG signature
+	fwrite("\x89PNG\r\n\x1a\n", sizeof(unsigned char), 8, file);
+
+	// IHDR: width, height, 8 bit depth, truecolor RGB, no
+	// compression / filter / interlace
+	memset(ihdr, 0, sizeof(ihdr));
+	ihdr[0] = (width >> 24) & 0xff;
+	ihdr[1] = (width >> 16) & 0xff;
+	ihdr[2] = (width >> 8) & 0xff;
+	ihdr[3] = width & 0xff;
+	ihdr[4] = (height >> 24) & 0xff;
+	ihdr[5] = (height >> 16) & 0xff;
+	ihdr[6] = (height >> 8) & 0xff;
+	ihdr[7] = height & 0xff;
+	ihdr[8] = 8; // Bit depth
+	ihdr[9] = 2; // Color type: truecolor RGB
+	png_write_chunk(file, "IHDR", ihdr, sizeof(ihdr));
+
+	// Filtered scanlines: one filter byte (0 = none) per row; PNG
+	// stores the rows top-down while glReadPixels delivers them
+	// bottom-up, so flip the image
+	stride = width * 3;
+	idat = (unsigned char *)malloc((stride + 1) * height);
+	if(idat == NULL)
+	{
+		fclose(file);
+		free(newFilename);
+		return(0);
+	}
+	for(y = 0; y < height; y++)
+	{
+		idat[y * (stride + 1)] = 0;
+		memcpy(idat + y * (stride + 1) + 1, imageData + (height - 1 - y) * stride, stride);
+	}
+
+	compressedSize = compressBound((stride + 1) * height);
+	compressed = (unsigned char *)malloc(compressedSize);
+	if(compressed == NULL || compress2(compressed, &compressedSize, idat, (uLong)((stride + 1) * height), 6) != Z_OK)
+	{
+		free(idat);
+		free(compressed);
+		fclose(file);
+		free(newFilename);
+		v_printf(1, "Screenshot compression failed\n");
+		return(0);
+	}
+	png_write_chunk(file, "IDAT", compressed, (unsigned int)compressedSize);
+	png_write_chunk(file, "IEND", NULL, 0);
+
+	free(idat);
+	free(compressed);
+	fclose(file);
+
+	savedImages++;
+	v_printf(1, "Screenshot %s saved at %dx%d\n", newFilename, width, height);
+
+	if(savedPath != NULL && savedPathSize > 0)
+		snprintf(savedPath, savedPathSize, "%s", newFilename);
+
+	free(newFilename);
+	free(imageData);
+	return(1);
+}
+
+// takes a screen shot and saves it to a PNG image
+int
+Renderer::pngGrabScreenSeries(char *filename, char *savedPath, unsigned int savedPathSize)
+{
+	int w, h;
+	unsigned char *imageData;
+	GLint params[4];
+
+	glGetIntegerv(GL_VIEWPORT, (GLint*)params);
+	w = params[2];
+	h = params[3];
+
+	imageData = (unsigned char *)malloc(sizeof(unsigned char) * w * h * 3);
+	glReadPixels(params[0], params[1], w, h, GL_RGB, GL_UNSIGNED_BYTE, (GLvoid *)imageData);
+
+	return(pngSaveSeries(filename, w, h, imageData, savedPath, savedPathSize));
+}
+#endif
+
 

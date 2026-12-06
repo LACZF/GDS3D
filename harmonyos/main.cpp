@@ -793,6 +793,16 @@ extern "C" int gds3d_main(const char *processFile, const char *gdsFile, const ch
 	g_root = new Wm_OHOS();
 	wm = g_root;
 
+	// F8 screenshots are saved next to the loaded files: derive the
+	// screenshot base from the GDS file directory (application sandbox,
+	// always writable); the engine appends "<number>.bmp"
+	std::string screenshotDir(gdsFile != NULL ? gdsFile : "");
+	size_t lastSlash = screenshotDir.find_last_of('/');
+	if(lastSlash != std::string::npos)
+		set_screenshot_base((screenshotDir.substr(0, lastSlash) + "/screenshot").c_str());
+	else
+		set_screenshot_base("screenshot");
+
 	if(g_root->main(processFile, gdsFile, topcell, (OHNativeWindow *)nativeWindow) != 0)
 	{
 		delete g_root;
@@ -850,6 +860,11 @@ extern "C" void gds3d_center_view(void)
 {
 	if(g_root != NULL && g_root->getWorld() != NULL)
 		g_root->getWorld()->center_view();
+}
+
+extern "C" void gds3d_set_screenshot_callback(void (*callback)(const char *path))
+{
+	set_screenshot_callback(callback);
 }
 
 extern "C" void gds3d_stop(void)
