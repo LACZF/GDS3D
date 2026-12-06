@@ -13,6 +13,9 @@ win32/Release-XP/GDS3D.tlog/unsuccessfulbuild
 *.iobj
 .DS_Store
 
+# Local signing config with personal passwords
+harmonyos/app/build-profile.json5
+
 # Prerequisites
 *.d
 
