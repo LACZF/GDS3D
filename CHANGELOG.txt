@@ -1,3 +1,11 @@
+New in v2.0:
+
+- Official HarmonyOS (OpenHarmony) port with a native OpenGL ES renderer.
+- File open menu and startup dialog for GDS and tech files.
+- Touchpad pinch zoom, per-layer display buttons and a locate button.
+- F8 captures a high resolution screenshot saved to the photo gallery.
+- New layered GDS3D app icon.
+
 New in v1.9:
 - Improve HighLigth Speed for large design
 - Export geometry to gmsh with a GEO file
