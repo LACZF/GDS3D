@@ -179,6 +179,13 @@ Build the installable HAP from the command line:
 
         (cd app && devecocli build)      # or: open app/ in DevEco Studio
 
+From the repository root, `./BuildHarmonyOS.sh [debug|release]` builds
+either the debug-signed HAP (default) or the release-signed HAP and APP
+package for AppGallery upload. `./BuildHarmonyOS.sh run` additionally
+installs and launches the debug build on this computer, like Run
+(Shift+F10) in DevEco Studio. It requires wireless debugging enabled
+once: Settings -> System -> Developer options -> Wireless debugging.
+
 The signed HAP is written to:
 
         app/entry/build/default/outputs/default/entry-default-signed.hap
