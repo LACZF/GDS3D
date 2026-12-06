@@ -726,6 +726,19 @@ void Wm_OHOS::onWheelEvent(const GDS3D_WheelEvent &wheelEvent)
 	if(!run)
 		return;
 
+	// Touchpad pinch: the engine moves the camera forward (zoom in, data 4)
+	// or backward (zoom out, data 5)
+	if(wheelEvent.zoom > 0)
+	{
+		event( EVENT_BUTTON_DOWN, 4, (int)wheelEvent.x, (int)wheelEvent.y, false, false, false );
+		return;
+	}
+	if(wheelEvent.zoom < 0)
+	{
+		event( EVENT_BUTTON_DOWN, 5, (int)wheelEvent.x, (int)wheelEvent.y, false, false, false );
+		return;
+	}
+
 	// The engine treats the wheel as buttons: 2 = wheel up, 3 = wheel down
 	// (same as the X11 Button4/Button5 mapping in linux/main.cpp)
 	int button = (wheelEvent.delta < 0.0f) ? 2 : 3;

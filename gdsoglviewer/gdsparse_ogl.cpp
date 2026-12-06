@@ -918,12 +918,20 @@ void GDSParse_ogl::gl_event( int event, int data, int xpos, int ypos , bool shif
 			}
 			else if (shift) {
 				_vy2 -= -5.0f*_speed_factor / 10.0;
-			} 
+			}
 			else
 				_vy2 -= -5.0f*_speed_factor;
 		}
-	}
 
+		if ( data == 4 ) { // Touchpad pinch out: zoom in (move forward)
+			_vz2 -= -5.0f*_speed_factor;
+		}
+
+		if ( data == 5 ) { // Touchpad pinch in: zoom out (move backward)
+			_vz2 -= 5.0f*_speed_factor;
+		}
+
+	}
 	if( event == 1 ) /* mouse button up */
 	{
 		/*
@@ -1093,12 +1101,17 @@ void GDSParse_ogl::gl_event( int event, int data, int xpos, int ypos , bool shif
 
             break;
 		case KEY_F:
+#ifndef __OHOS__
+			// Saving the geometry file is a heavy synchronous operation:
+			// on HarmonyOS it would block the render thread and freeze the
+			// application, so the geo export is not available there
 			if (!ui_highlight->GetState())
 			{
 				Output TopView2Geo;
 				TopView2Geo.SaveToGEO(_topcell, true);
 				v_printf(0, "Geo File Done\n");
 			}
+#endif
 			break;
 		default:
 			break;

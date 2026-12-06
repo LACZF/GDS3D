@@ -394,6 +394,14 @@ void WindowManager::event( int event, int data, int xpos, int ypos , bool shift,
 			legend->SetVisibility(!legend->GetVisibility());
 			bringToFront(legend);
 			return;
+		case KEY_ESC:
+			// Close the open windows (help / top view / legend). Do not
+			// return: the event is still passed to the world, which uses
+			// Escape to abort the UI elements and the captured mouse
+			keymap->SetVisibility(false);
+			topmap->SetVisibility(false);
+			legend->SetVisibility(false);
+			break;
 		}
 	}
 

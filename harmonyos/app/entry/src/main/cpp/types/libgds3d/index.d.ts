@@ -16,3 +16,12 @@ export const start: (processFile: string, gdsFile: string, topcell?: string) => 
  * Stop the viewer and release the rendering resources.
  */
 export const stop: () => void;
+
+/**
+ * Report a touchpad pinch gesture increment (ArkUI PinchGesture).
+ * The native side accumulates the increments and zooms the viewer:
+ * positive values zoom in, negative values zoom out.
+ *
+ * @param scaleDelta scale increment since the previous call
+ */
+export const pinch: (scaleDelta: number) => void;

@@ -28,6 +28,7 @@
 // with the SDK key code enum (ace/xcomponent/native_xcomponent_key_event.h).
 
 #include <string>
+#include <time.h>
 #include <hilog/log.h>
 #include <arkui/ui_input_event.h>
 
@@ -222,7 +223,19 @@ static void DispatchHoverEventCB(OH_NativeXComponent *component, bool isHover)
 // keep a coarse step so layers are not toggled rapid fire
 #define GDS3D_TOUCHPAD_LAYER_STEP 80.0
 
+// Touchpad pinch (two finger spread / pinch): the camera zooms in / out,
+// one step per GDS3D_TOUCHPAD_PINCH_STEP of accumulated pinch scale change
+#define GDS3D_TOUCHPAD_PINCH_STEP 0.04
+
+// A gap larger than this between two pinch reports ends the pinch gesture
+// (the scale restarts at 1.0 with the next gesture)
+#define GDS3D_TOUCHPAD_PINCH_GAP 0.15
+
 static double g_wheelAccum = 0.0;
+
+static double g_pinchLastScale = 1.0;
+static double g_pinchAccum = 0.0;
+static struct timespec g_pinchLastTime = { 0, 0 };
 
 static void sendWheelEvent(double delta, ArkUI_UIInputEvent *event, bool slow)
 {
@@ -233,6 +246,7 @@ static void sendWheelEvent(double delta, ArkUI_UIInputEvent *event, bool slow)
 	wheelEvent.ctrl = 0;
 	wheelEvent.alt = 0;
 	wheelEvent.shift = 0;
+	wheelEvent.zoom = 0;
 
 	uint64_t keys = 0;
 	if(OH_ArkUI_UIInputEvent_GetModifierKeyStates(event, &keys) == 0)
@@ -251,6 +265,20 @@ static void sendWheelEvent(double delta, ArkUI_UIInputEvent *event, bool slow)
 	gds3d_wheel(&wheelEvent);
 }
 
+static void sendZoomEvent(int zoom)
+{
+	GDS3D_WheelEvent wheelEvent;
+	wheelEvent.x = g_mouseX;
+	wheelEvent.y = g_mouseY;
+	wheelEvent.delta = 0.0f;
+	wheelEvent.ctrl = 0;
+	wheelEvent.alt = 0;
+	wheelEvent.shift = 0;
+	wheelEvent.zoom = zoom;
+
+	gds3d_wheel(&wheelEvent);
+}
+
 static void UIInputEventCB(OH_NativeXComponent *component, ArkUI_UIInputEvent *event, ArkUI_UIInputEvent_Type type)
 {
 	if(type != ARKUI_UIINPUTEVENT_TYPE_AXIS)
@@ -259,7 +287,12 @@ static void UIInputEventCB(OH_NativeXComponent *component, ArkUI_UIInputEvent *e
 	// Vertical scroll axis: positive = backward scrolling (wheel down),
 	// negative = forward scrolling (wheel up)
 	double delta = OH_ArkUI_AxisEvent_GetVerticalAxisValue(event);
-	if(delta == 0.0)
+
+	// Pinch axis: scale relative to the start of the pinch gesture (1.0),
+	// 0.0 when the event carries no pinch data
+	double pinch = OH_ArkUI_AxisEvent_GetPinchAxisScaleValue(event);
+
+	if(delta == 0.0 && pinch <= 0.0)
 		return;
 
 	int32_t source = OH_ArkUI_UIInputEvent_GetSourceType(event);
@@ -267,29 +300,64 @@ static void UIInputEventCB(OH_NativeXComponent *component, ArkUI_UIInputEvent *e
 	if(source == UI_INPUT_EVENT_SOURCE_TYPE_MOUSE)
 	{
 		// Mouse wheel: one callback per notch, emit directly
-		sendWheelEvent(delta, event, false);
+		if(delta != 0.0)
+			sendWheelEvent(delta, event, false);
 		return;
 	}
 
 	// Touchpad two finger swipe: accumulate the px increments and emit one
 	// small wheel event per step
-	uint64_t keys = 0;
-	bool layerMode = false;
-	if(OH_ArkUI_UIInputEvent_GetModifierKeyStates(event, &keys) == 0)
-		layerMode = (keys & (ARKUI_MODIFIER_KEY_CTRL | ARKUI_MODIFIER_KEY_ALT)) != 0;
-
-	double step = layerMode ? GDS3D_TOUCHPAD_LAYER_STEP : GDS3D_TOUCHPAD_STEP;
-
-	g_wheelAccum += delta;
-	if(g_wheelAccum >= step)
+	if(delta != 0.0)
 	{
-		sendWheelEvent(step, event, true);
-		g_wheelAccum = 0.0;
+		uint64_t keys = 0;
+		bool layerMode = false;
+		if(OH_ArkUI_UIInputEvent_GetModifierKeyStates(event, &keys) == 0)
+			layerMode = (keys & (ARKUI_MODIFIER_KEY_CTRL | ARKUI_MODIFIER_KEY_ALT)) != 0;
+
+		double step = layerMode ? GDS3D_TOUCHPAD_LAYER_STEP : GDS3D_TOUCHPAD_STEP;
+
+		g_wheelAccum += delta;
+		if(g_wheelAccum >= step)
+		{
+			sendWheelEvent(step, event, true);
+			g_wheelAccum = 0.0;
+		}
+		else if(g_wheelAccum <= -step)
+		{
+			sendWheelEvent(-step, event, true);
+			g_wheelAccum = 0.0;
+		}
 	}
-	else if(g_wheelAccum <= -step)
+
+	// Touchpad pinch: zoom in on pinch out, zoom out on pinch in
+	if(pinch > 0.0)
 	{
-		sendWheelEvent(-step, event, true);
-		g_wheelAccum = 0.0;
+		struct timespec now;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		double gap = (double)(now.tv_sec - g_pinchLastTime.tv_sec) +
+			(double)(now.tv_nsec - g_pinchLastTime.tv_nsec) / 1e9;
+
+		if(gap > GDS3D_TOUCHPAD_PINCH_GAP)
+		{
+			// New pinch gesture: the scale restarts at 1.0
+			g_pinchLastScale = pinch;
+			g_pinchAccum = 0.0;
+		}
+		g_pinchLastTime = now;
+
+		g_pinchAccum += pinch - g_pinchLastScale;
+		g_pinchLastScale = pinch;
+
+		if(g_pinchAccum >= GDS3D_TOUCHPAD_PINCH_STEP)
+		{
+			sendZoomEvent(1); // Pinch out: zoom in
+			g_pinchAccum = 0.0;
+		}
+		else if(g_pinchAccum <= -GDS3D_TOUCHPAD_PINCH_STEP)
+		{
+			sendZoomEvent(-1); // Pinch in: zoom out
+			g_pinchAccum = 0.0;
+		}
 	}
 }
 
@@ -368,6 +436,42 @@ static napi_value Stop(napi_env env, napi_callback_info info)
 	return result;
 }
 
+// napi: gds3d.pinch(scaleDelta)
+// Touchpad pinch from the ArkUI gesture layer: this device does not
+// deliver touchpad pinch through the raw axis callback, only through
+// ArkUI PinchGesture, which calls this with the scale increment
+static napi_value Pinch(napi_env env, napi_callback_info info)
+{
+	size_t argc = 1;
+	napi_value argv[1] = {NULL};
+	napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
+
+	if(argc < 1)
+	{
+		napi_throw_error(env, NULL, "pinch(scaleDelta: number)");
+		return NULL;
+	}
+
+	double delta = 0.0;
+	napi_get_value_double(env, argv[0], &delta);
+
+	g_pinchAccum += delta;
+	if(g_pinchAccum >= GDS3D_TOUCHPAD_PINCH_STEP)
+	{
+		sendZoomEvent(1); // Pinch out: zoom in
+		g_pinchAccum = 0.0;
+	}
+	else if(g_pinchAccum <= -GDS3D_TOUCHPAD_PINCH_STEP)
+	{
+		sendZoomEvent(-1); // Pinch in: zoom out
+		g_pinchAccum = 0.0;
+	}
+
+	napi_value result = NULL;
+	napi_get_undefined(env, &result);
+	return result;
+}
+
 napi_value GDS3DAdapterInit(napi_env env, napi_value exports)
 {
 	// Get the OH_NativeXComponent instance that ArkUI passes in the exports
@@ -425,6 +529,10 @@ static napi_value ModuleInit(napi_env env, napi_value exports)
 	napi_value fnStop = NULL;
 	napi_create_function(env, "stop", NAPI_AUTO_LENGTH, Stop, NULL, &fnStop);
 	napi_set_named_property(env, exports, "stop", fnStop);
+
+	napi_value fnPinch = NULL;
+	napi_create_function(env, "pinch", NAPI_AUTO_LENGTH, Pinch, NULL, &fnPinch);
+	napi_set_named_property(env, exports, "pinch", fnPinch);
 
 	// Wire up the XComponent callbacks when the module is loaded through an XComponent
 	return GDS3DAdapterInit(env, exports);

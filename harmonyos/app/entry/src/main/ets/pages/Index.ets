@@ -15,6 +15,9 @@ import gds3d from 'libgds3d.so';
 @Entry
 @Component
 struct Index {
+  // Scale reported by the previous PinchGesture update (1.0 at gesture start)
+  private lastPinchScale: number = 1.0;
+
   build() {
     Column() {
       XComponent({
@@ -42,6 +45,25 @@ struct Index {
         .onDestroy(() => {
           gds3d.stop();
         })
+        // Touchpad pinch is not delivered through the native axis callback
+        // on this device: catch it with an ArkUI gesture and forward the
+        // scale increments to the native viewer
+        .gesture(
+          PinchGesture({ fingers: 2 })
+            .onActionStart((event: GestureEvent) => {
+              this.lastPinchScale = 1.0;
+            })
+            .onActionUpdate((event: GestureEvent) => {
+              const delta: number = event.scale - this.lastPinchScale;
+              this.lastPinchScale = event.scale;
+              if (Math.abs(delta) > 0.001) {
+                gds3d.pinch(delta);
+              }
+            })
+            .onActionEnd(() => {
+              this.lastPinchScale = 1.0;
+            })
+        )
         .width('100%')
         .height('100%')
     }

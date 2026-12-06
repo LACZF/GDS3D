@@ -81,9 +81,11 @@ struct GDS3D_MouseEvent {
 	int button;
 };
 
-// Wheel / scroll event (mouse wheel, touchpad scroll)
+// Wheel / scroll event (mouse wheel, touchpad scroll, touchpad pinch)
 // delta: value of the vertical scroll axis; positive = scrolled backward
 // (wheel down), negative = scrolled forward (wheel up)
+// zoom: 0 = vertical scroll, 1 = pinch out (zoom in), -1 = pinch in
+// (zoom out)
 struct GDS3D_WheelEvent {
 	float x;
 	float y;
@@ -91,6 +93,7 @@ struct GDS3D_WheelEvent {
 	int ctrl;
 	int alt;
 	int shift;
+	int zoom;
 };
 
 // Called by the XComponent adapter (xcomponent_adapter.cpp)
