@@ -247,7 +247,7 @@ For HarmonyOS (OpenHarmony):
 - Install DevEco Studio and the OHOS Native SDK
 - The harmonyos folder contains the native module (libgds3d.so) that implements
   the GDS3D window manager on an ArkUI XComponent through EGL/OpenGL ES, and a
-  ready-made host application in harmonyos/app (bundle com.example.gds3dapp)
+  ready-made host application in harmonyos/app (bundle com.example.GDS3D)
 - To build the installable application package (HAP):
     cd harmonyos/app
     devecocli build        # or open harmonyos/app in DevEco Studio

@@ -1,6 +1,6 @@
 {
   "app": {
-    "bundleName": "com.example.gds3dapp",
+    "bundleName": "com.example.GDS3D",
     "vendor": "example",
     "versionCode": 2000000,
     "versionName": "2.0.0",

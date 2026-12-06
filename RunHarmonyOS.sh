@@ -16,7 +16,7 @@
 #  - Starts the application.
 
 APP_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/harmonyos/app" && pwd)
-BUNDLE_NAME=com.example.gds3dapp
+BUNDLE_NAME=com.example.GDS3D
 HAP_FILE=$1
 
 if [ -z "$HAP_FILE" ]; then

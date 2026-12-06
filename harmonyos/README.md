@@ -165,7 +165,7 @@ Integrating into a HarmonyOS application
 -
 
 A ready-made host application lives in `app/` (DevEco Studio project,
-API 26, bundle `com.example.gds3dapp`):
+API 26, bundle `com.example.GDS3D`):
 
 | Path                              | Purpose                                                  |
 |-----------------------------------|----------------------------------------------------------|
