@@ -183,9 +183,7 @@ The signed HAP is written to:
 
         app/entry/build/default/outputs/default/entry-default-signed.hap
 
-Signing: `devecocli signature generate` (once) creates local debug signing
-materials under `~/.ohos/config/` and wires them into
-`app/build-profile.json5`.
+Signing is described in the "Signing the application" section below.
 
 Install and launch on a connected device:
 
@@ -196,3 +194,123 @@ The module name registered with NAPI is `gds3d` and must match the
 application instead, add to its `src/main/cpp/CMakeLists.txt`:
 
         add_subdirectory(<path to GDS3D>/harmonyos gds3d)
+
+Signing the application (debug and release)
+-
+
+`app/build-profile.json5` holds the signing configuration. It is **not
+part of the repository** because it contains machine-local signing
+material (see `.gitignore`); a fresh clone must recreate it at
+`app/build-profile.json5`. Use this template:
+
+```json5
+{
+  "app": {
+    "signingConfigs": [
+      {
+        "name": "default",
+        "type": "HarmonyOS",
+        "material": {
+          "certpath": "<path to certificate .cer>",
+          "keyAlias": "<key alias inside the .p12 keystore>",
+          "keyPassword": "<key password>",
+          "profile": "<path to profile .p7b>",
+          "signAlg": "SHA256withECDSA",
+          "storeFile": "<path to keystore .p12>",
+          "storePassword": "<keystore password>"
+        }
+      }
+    ],
+    "products": [
+      {
+        "name": "default",
+        "signingConfig": "default",
+        "targetSdkVersion": "26.0.0",
+        "compatibleSdkVersion": "26.0.0",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      { "name": "debug" },
+      { "name": "release" }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [ "default" ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Debug signing (development and testing)
+
+1. Log in once per machine:
+
+        devecocli auth login
+
+2. From `app/`, generate local debug signing material (local `.p12`
+   keystore, cloud debug certificate and profile under `~/.ohos/config/`);
+   it also fills the `signingConfigs` entry of `app/build-profile.json5`
+   automatically:
+
+        devecocli signature generate
+
+   DevEco Studio equivalent: File → Project Structure → Signing Configs →
+   check "Automatically generate signature".
+
+3. Build the debug-signed HAP:
+
+        devecocli build
+
+### Release signing (AppGallery distribution)
+
+1. Prerequisites: a verified Huawei developer account
+   (https://developer.huawei.com/) and an app created in AppGallery
+   Connect. Release bundle names starting with `com.example.` cannot be
+   published: change `bundleName` in `app/AppScope/app.json5` to the
+   registered name and rebuild.
+
+2. Generate the key pair and certificate request: DevEco Studio →
+   Build → Generate Key and CSR. This produces the `.p12` keystore and
+   the `.csr` request file. Note the key alias and both passwords.
+
+3. AppGallery Connect → Users and permissions (用户与访问) → Certificates:
+   create a new certificate of type **release**, upload the `.csr` and
+   download the `.cer` file.
+
+4. AppGallery Connect → Users and permissions (用户与访问) → Profiles:
+   create a new **release** profile for the app, select the release
+   certificate from step 3 and download the `.p7b` file.
+
+5. Fill the `signingConfigs` entry of `app/build-profile.json5` with the
+   release material: `certpath` = the `.cer`, `profile` = the `.p7b`,
+   `storeFile` = the `.p12`, plus `keyAlias`/`keyPassword`/`storePassword`
+   from step 2.
+
+6. Build the release artifacts:
+
+        devecocli build --build-mode release    # signed release HAP
+        devecocli build --product default       # .app package for AGC upload
+
+Notes:
+
+* Each developer account is limited to 3 release certificates and 3
+  release profiles.
+* Make sure `buildOption.debuggable` is absent or `false`; a debuggable
+  package is rejected by AppGallery.
+* AppGallery takes the whole product bundle (`.app`) for publication,
+  not a single HAP.

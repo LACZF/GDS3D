@@ -258,8 +258,8 @@ For HarmonyOS (OpenHarmony):
           -DOHOS_ARCH=arm64-v8a -DOHOS_PLATFORM=OHOS -DOHOS_STL=c++_shared \
           -B harmonyos/build -S harmonyos
     cmake --build harmonyos/build
-- See harmonyos/README.md for the host application, the HAP build and for the
-  status of the renderer OpenGL ES port
+- See harmonyos/README.md for the host application, the HAP build, debug and
+  release signing and for the status of the renderer OpenGL ES port
  
 7. Keymap
 
