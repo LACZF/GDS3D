@@ -1032,17 +1032,49 @@ void GDSParse_ogl::gl_event( int event, int data, int xpos, int ypos , bool shif
 
 		switch (data) {
 		case KEY_W:
-		case KEY_UP:
 			_vz = 5.0f*_speed_factor;
 			if (shift) {
 				_vz = _vz / 10.0;
 			}
 			break;
+		case KEY_UP:
+			// Ctrl + up/down arrows pan the view vertically instead of
+			// moving forward/backward (which zooms)
+			if(_slow)
+			{
+				_vy = 5.0f*_speed_factor;
+				if (shift) {
+					_vy = _vy / 10.0;
+				}
+			}
+			else
+			{
+				_vz = 5.0f*_speed_factor;
+				if (shift) {
+					_vz = _vz / 10.0;
+				}
+			}
+			break;
 		case KEY_S:
-		case KEY_DOWN:
 			_vz = -5.0f*_speed_factor;
 			if (shift) {
 				_vz = _vz / 10.0;
+			}
+			break;
+		case KEY_DOWN:
+			if(_slow)
+			{
+				_vy = -5.0f*_speed_factor;
+				if (shift) {
+					_vy = _vy / 10.0;
+				}
+			}
+			else
+			{
+				_vz = -5.0f*_speed_factor;
+				if (shift) {
+					_vz = _vz / 10.0;
+				}
 			}
 			break;
 		case KEY_A:
@@ -1125,9 +1157,14 @@ void GDSParse_ogl::gl_event( int event, int data, int xpos, int ypos , bool shif
 		switch (data) {
 		case KEY_W:
 		case KEY_S:
+			_vz = 0.0f;
+			break;
 		case KEY_UP:
 		case KEY_DOWN:
+			// Ctrl + up/down pan vertically instead of moving
+			// forward/backward
 			_vz = 0.0f;
+			_vy = 0.0f;
 			break;
 		case KEY_A:
 		case KEY_D:

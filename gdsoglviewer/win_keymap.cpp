@@ -30,10 +30,15 @@ WinKeymap::WinKeymap()
 
 	SetTitle("Keymap");
 	SetScreenSize(wm->screenWidth, wm->screenHeight);
-	// Size the window so the longest help line (66 chars) and all 33
-	// rows fit at the current font metrics, clamped to the screen
+	// Size the window so the longest help line (66 chars) and all rows
+	// fit at the current font metrics, clamped to the screen
 	int keymapWidth = 66 * GDS3D_FONT_ADVANCE + 45;
-	int keymapHeight = 33 * 20 + 40;
+#ifdef __OHOS__
+	int keymapRows = 38;
+#else
+	int keymapRows = 34;
+#endif
+	int keymapHeight = keymapRows * 20 + 40;
 	if (keymapWidth > wm->screenWidth - 40)
 		keymapWidth = wm->screenWidth - 40;
 	if (keymapHeight > wm->screenHeight - 60)
@@ -67,6 +72,7 @@ WinKeymap::WinKeymap()
 	item->Text = "Q:                  Up"; AddItem(item);
 	item->Text = "Z:                  Down"; AddItem(item);
 	item->Text = "Hold Shift:         Increase Movement Speed"; AddItem(item);
+	item->Text = "<Ctrl> Up/Down:     Pan View Up/Down"; AddItem(item);
 	item->Text = "  "; AddItem(item); // Must be unique from the first space item
 	item->Text = "MOUSE"; AddItem(item);
 	item->Text = "Hold Left Button:   Rotate"; AddItem(item);
@@ -76,6 +82,12 @@ WinKeymap::WinKeymap()
 	item->Text = "<Alt> Wheel Down:   Hide First Visible Layer"; AddItem(item);
 	item->Text = "<Ctrl> Wheel Up:    Hide Last Visible Layer / Change Ruler Layer"; AddItem(item);
 	item->Text = "<Ctrl> Wheel Down:  Show Last Invisible Layer / Change Ruler Layer"; AddItem(item);
+#ifdef __OHOS__
+	item->Text = "   "; AddItem(item); // Must be unique from the other space items
+	item->Text = "TOUCHPAD & UI"; AddItem(item);
+	item->Text = "Touchpad Pinch:     Zoom In/Out"; AddItem(item);
+	item->Text = "Layer +/- Buttons:  Show/Hide Layer"; AddItem(item);
+#endif
 
 	if (item)
 		delete item;
