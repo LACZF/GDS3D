@@ -1,6 +1,10 @@
 New in v2.0:
 
 - Official HarmonyOS (OpenHarmony) port with a native OpenGL ES renderer.
+- Touch screen gestures: one finger drag rotates, two finger drag pans
+  (the scene follows the fingers in the screen plane), two finger pinch
+  zooms, two finger twist rotates the layout and a tap selects / traces
+  a net.
 - File open menu and startup dialog for GDS and tech files.
 - Touchpad pinch zoom, per-layer display buttons and a locate button.
 - F8 captures a high resolution screenshot saved to the photo gallery.

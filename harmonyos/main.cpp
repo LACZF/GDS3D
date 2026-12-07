@@ -218,7 +218,16 @@ Wm_OHOS::Wm_OHOS()
 	run = false;
 
 	twoFinger = false;
-	pinchDistance = 0.0f;
+	twoFingerStartX = 0.0f;
+	twoFingerStartY = 0.0f;
+	pinchStartDistance = 0.0f;
+	pinchZoomLevel = 0;
+	zoomEngaged = false;
+	twistEngaged = false;
+	twistAccum = 0.0f;
+	twistLastAngle = 0.0f;
+	rotateDrag = false;
+	panDrag = false;
 
 	dragAnchorX = dragLastX = 0.0f;
 	dragAnchorY = dragLastY = 0.0f;
@@ -494,117 +503,261 @@ void Wm_OHOS::requestFrame()
 	}
 }
 
+// Movement (in pixels) after which a touch becomes a drag instead of a tap
+#define GDS3D_TOUCH_DRAG_THRESHOLD 12.0f
+
+// Relative change of the finger distance (fraction of the distance at the
+// gesture start) that engages the pinch zoom: below it the fingers are
+// considered to slide (pan) and no zoom happens
+#define GDS3D_TOUCH_PINCH_LOCK_RATIO 0.25f
+
+// Relative change of the finger distance (fraction of the distance at the
+// gesture start) that produces one zoom step
+#define GDS3D_TOUCH_PINCH_ZOOM_RATIO 0.12f
+
+// Twist angle (in radians, about 8 degrees) that engages the two finger
+// twist rotation: below it the finger pair is considered to wobble
+#define GDS3D_TOUCH_TWIST_ENGAGE_ANGLE 0.14f
+
 void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 {
 	if(!run)
 		return;
 
-	unsigned int pressedCount = 0;
+	// The isPressed flag of the touch points is not reliable on all
+	// devices (it can stay false even while the finger is down): track
+	// the pressed fingers from the event stream itself. A finger joins
+	// the touches map on its DOWN event (or on its first MOVE, should
+	// the DOWN be missed) and leaves on its UP / CANCEL event, so the
+	// map holds exactly the currently pressed fingers.
 
-	// Update the state of all known touch points and count the pressed fingers
+	// Update the position of every tracked finger from the points array
 	for(uint32_t i=0;i<touchEvent.numPoints && i<GDS3D_MAX_TOUCH_POINTS;i++)
 	{
 		const GDS3D_TouchPoint &p = touchEvent.points[i];
 
-		if(p.isPressed)
-			pressedCount++;
+		map<int,touch_point>::iterator it = touches.find(p.id);
+		if(it != touches.end())
+		{
+			it->second.x = p.x;
+			it->second.y = p.y;
+		}
+	}
 
-		touch_point &tp = touches[p.id];
-		tp.pressed = p.isPressed;
-		tp.x = p.x;
-		tp.y = p.y;
+	if(touchEvent.type == GDS3D_TOUCH_DOWN)
+	{
+		// A finger landed: start tracking it
+		touch_point &tp = touches[touchEvent.id];
+		tp.x = touchEvent.x;
+		tp.y = touchEvent.y;
+	}
+	else if(touchEvent.type == GDS3D_TOUCH_MOVE)
+	{
+		if(touches.find(touchEvent.id) == touches.end())
+		{
+			// This finger was never tracked (its DOWN was missed):
+			// start tracking it now so a drag still works
+			touch_point &tp = touches[touchEvent.id];
+			tp.x = touchEvent.x;
+			tp.y = touchEvent.y;
+
+			if(touches.size() == 1)
+			{
+				// First finger: also set up the tap candidate the
+				// missed DOWN would have initialized
+				tapStartX = touchEvent.x;
+				tapStartY = touchEvent.y;
+				clock_gettime(CLOCK_MONOTONIC, &tapStartTime);
+				twoFinger = false;
+				rotateDrag = false;
+			}
+		}
+	}
+	else if(touchEvent.type == GDS3D_TOUCH_UP)
+	{
+		// The finger went up: stop tracking it
+		touches.erase(touchEvent.id);
+	}
+	else if(touchEvent.type == GDS3D_TOUCH_CANCEL)
+	{
+		// The system canceled the touch (palm, stolen gesture): forget
+		// the whole gesture, not only the reported finger
+		touches.clear();
+	}
+
+	// Count the pressed fingers and locate the first two of them
+	// (single finger position / two finger pair)
+	unsigned int pressedCount = 0;
+	float x1 = 0.0f, y1 = 0.0f, x2 = 0.0f, y2 = 0.0f;
+	for(map<int,touch_point>::iterator it = touches.begin(); it != touches.end(); ++it)
+	{
+		if(pressedCount == 0)
+		{
+			x1 = it->second.x;
+			y1 = it->second.y;
+		}
+		else if(pressedCount == 1)
+		{
+			x2 = it->second.x;
+			y2 = it->second.y;
+		}
+		pressedCount++;
 	}
 
 	if(touchEvent.type == GDS3D_TOUCH_DOWN)
 	{
 		if(pressedCount == 1)
 		{
-			// Start of a single finger gesture: tap or drag (rotate)
+			// First finger landed: a tap or a single finger drag (rotate)
 			tapStartX = touchEvent.x;
 			tapStartY = touchEvent.y;
 			clock_gettime(CLOCK_MONOTONIC, &tapStartTime);
 			twoFinger = false;
+			rotateDrag = false;
 		}
 		else if(pressedCount == 2)
 		{
-			// Second finger landed: start of a two finger gesture (pan / pinch)
-			twoFinger = true;
-			float dx = 0.0f, dy = 0.0f;
-			unsigned int found = 0;
-			for(map<int,touch_point>::iterator it = touches.begin(); it != touches.end() && found < 2; ++it)
+			// Second finger landed: two finger gesture (pan / pinch / twist).
+			// The pan starts right away; the zoom and the twist engage only
+			// on a clear pinch (finger distance change) or twist (angle
+			// change), so a plain two finger slide only pans.
+			if(rotateDrag)
 			{
-				if(it->second.pressed)
-				{
-					if(found == 0)
-					{
-						dx = it->second.x;
-						dy = it->second.y;
-					}
-					else
-					{
-						dx = it->second.x - dx;
-						dy = it->second.y - dy;
-					}
-					found++;
-				}
+				// End the single finger rotation drag
+				event( EVENT_BUTTON_UP, 0, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
+				rotateDrag = false;
 			}
-			pinchDistance = sqrtf(dx*dx + dy*dy);
+			twoFinger = true;
+			pinchStartDistance = sqrtf((x2-x1)*(x2-x1) + (y2-y1)*(y2-y1));
+			pinchZoomLevel = 0;
+			zoomEngaged = false;
+			twistEngaged = false;
+			twistAccum = 0.0f;
+			twistLastAngle = atan2f(y2-y1, x2-x1);
+			twoFingerStartX = (x1+x2)*0.5f;
+			twoFingerStartY = (y1+y2)*0.5f;
+			startPan((x1+x2)*0.5f, (y1+y2)*0.5f);
+			GDS3D_LOGI("Touch: two finger gesture started");
 		}
 	}
 	else if(touchEvent.type == GDS3D_TOUCH_MOVE)
 	{
-		if(pressedCount == 1 && !twoFinger)
+		if(twoFinger && pressedCount >= 2)
 		{
-			// Single finger drag: rotate the view (like dragging with the left mouse button)
-			event( EVENT_MOUSE_MOVE, 0, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
+			float mx = (x1+x2)*0.5f;
+			float my = (y1+y2)*0.5f;
+			float distance = sqrtf((x2-x1)*(x2-x1) + (y2-y1)*(y2-y1));
+			float angle = atan2f(y2-y1, x2-x1);
+
+			// Two finger pan: the scene follows the midpoint of the
+			// fingers (engine data 6, a grab pan in the screen plane)
+			dragMove(mx, my, 6);
+
+			float midDx = mx - twoFingerStartX;
+			float midDy = my - twoFingerStartY;
+			float midMove = sqrtf(midDx*midDx + midDy*midDy);
+
+			// Two finger pinch zoom (engine data 4 / 5): engages only when
+			// the finger distance clearly changes more than the midpoint
+			// moves (a deliberate pinch, not a two finger slide with the
+			// fingers drifting apart a little), then zooms one step per
+			// crossed distance band.
+			if(pinchStartDistance > 1.0f)
+			{
+				int level;
+				if(distance >= pinchStartDistance)
+					level = (int)( (distance - pinchStartDistance) / (pinchStartDistance * GDS3D_TOUCH_PINCH_ZOOM_RATIO) );
+				else
+					level = - (int)( (pinchStartDistance - distance) / (pinchStartDistance * GDS3D_TOUCH_PINCH_ZOOM_RATIO) );
+
+				float distChange = fabsf(distance - pinchStartDistance);
+				if(!zoomEngaged && distChange > pinchStartDistance * GDS3D_TOUCH_PINCH_LOCK_RATIO && distChange > 1.5f * midMove)
+				{
+					zoomEngaged = true;
+					GDS3D_LOGI("Touch: pinch zoom engaged");
+					// Do not replay the bands below the engage level at
+					// once: start one band behind so the zoom eases in
+					pinchZoomLevel = (level > 0) ? level - 1 : level + 1;
+				}
+
+				if(zoomEngaged)
+				{
+					while(level > pinchZoomLevel)
+					{
+						event( EVENT_BUTTON_DOWN, 4, (int)mx, (int)my, false, false, false ); // Pinch out: zoom in
+						pinchZoomLevel++;
+					}
+					while(level < pinchZoomLevel)
+					{
+						event( EVENT_BUTTON_DOWN, 5, (int)mx, (int)my, false, false, false ); // Pinch in: zoom out
+						pinchZoomLevel--;
+					}
+				}
+			}
+
+			// Two finger twist: rotates the layout in the screen plane
+			// (engine data 7, a direct _ry update). Engages after a small
+			// angle so a pan or a pinch with wobbling fingers does not
+			// rotate.
+			float twistDelta = angle - twistLastAngle;
+			if(twistDelta > (float)M_PI)
+				twistDelta -= 2.0f * (float)M_PI;
+			else if(twistDelta < -(float)M_PI)
+				twistDelta += 2.0f * (float)M_PI;
+			twistLastAngle = angle;
+
+			if(!twistEngaged)
+			{
+				twistAccum += twistDelta;
+				if(fabsf(twistAccum) >= GDS3D_TOUCH_TWIST_ENGAGE_ANGLE)
+				{
+					twistEngaged = true;
+					GDS3D_LOGI("Touch: twist rotation engaged");
+				}
+			}
+			if(twistEngaged)
+			{
+				// A positive delta twists the finger pair clockwise on the
+				// screen (y grows downwards), which decreases the engine
+				// _ry rotation
+				float deg = twistDelta * (180.0f / (float)M_PI);
+				event( EVENT_BUTTON_DOWN, 7, (int)(deg * 100.0f), (int)my, false, false, false );
+			}
 		}
-		else if(pressedCount == 2 && twoFinger)
+		else if(!twoFinger && pressedCount == 1)
 		{
-			// Two finger pan: strafe / walk (like dragging with the right mouse button)
-			float dx = 0.0f, dy = 0.0f, mx = 0.0f, my = 0.0f;
-			unsigned int found = 0;
-			for(map<int,touch_point>::iterator it = touches.begin(); it != touches.end() && found < 2; ++it)
+			// Single finger drag: rotate the view (like dragging with
+			// the left mouse button). The drag only engages after a
+			// small movement so a short touch stays a tap (click).
+			if(!rotateDrag)
 			{
-				if(it->second.pressed)
-				{
-					if(found == 0)
-					{
-						dx = it->second.x;
-						dy = it->second.y;
-					}
-					else
-					{
-						dx = it->second.x - dx;
-						dy = it->second.y - dy;
-					}
-					mx += it->second.x * 0.5f;
-					my += it->second.y * 0.5f;
-					found++;
-				}
+				float dx = x1 - tapStartX;
+				float dy = y1 - tapStartY;
+				if(dx*dx + dy*dy < GDS3D_TOUCH_DRAG_THRESHOLD * GDS3D_TOUCH_DRAG_THRESHOLD)
+					return;
+				event( EVENT_BUTTON_DOWN, 0, (int)x1, (int)y1, false, false, false );
+				dragStart(x1, y1);
+				rotateDrag = true;
+				GDS3D_LOGI("Touch: rotation drag engaged");
 			}
-
-			if(found == 2)
-			{
-				event( EVENT_MOUSE_MOVE, 1, (int)mx, (int)my, false, false, false );
-
-				// Pinch: move up / down (like the scroll wheel)
-				float distance = sqrtf(dx*dx + dy*dy);
-				if(fabsf(distance - pinchDistance) > 10.0f)
-				{
-					if(distance > pinchDistance)
-						event( EVENT_BUTTON_DOWN, 2, (int)mx, (int)my, false, false, false ); // Wheel up
-					else
-						event( EVENT_BUTTON_DOWN, 3, (int)mx, (int)my, false, false, false ); // Wheel down
-					pinchDistance = distance;
-				}
-			}
+			dragMove(x1, y1, 0);
 		}
 	}
 	else if(touchEvent.type == GDS3D_TOUCH_UP || touchEvent.type == GDS3D_TOUCH_CANCEL)
 	{
 		if(pressedCount == 0)
 		{
-			if(!twoFinger && touchEvent.type == GDS3D_TOUCH_UP)
+			// Last finger went up: end the running gesture
+			if(rotateDrag)
+			{
+				event( EVENT_BUTTON_UP, 0, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
+				rotateDrag = false;
+			}
+			else if(panDrag)
+			{
+				event( EVENT_BUTTON_UP, 6, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
+			}
+			else if(!twoFinger && touchEvent.type == GDS3D_TOUCH_UP)
 			{
 				// Finger released: send a click when this was a tap (short and without much movement)
 				struct timespec now;
@@ -618,18 +771,41 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 				{
 					event( EVENT_BUTTON_DOWN, 0, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
 					event( EVENT_BUTTON_UP, 0, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
+					GDS3D_LOGI("Touch: tap click at %{public}d, %{public}d", (int)touchEvent.x, (int)touchEvent.y);
 				}
 			}
 
+			panDrag = false;
 			twoFinger = false;
+			zoomEngaged = false;
+			twistEngaged = false;
 			touches.clear();
 		}
-		else if(pressedCount < 2)
+		else if(pressedCount == 1 && twoFinger)
 		{
-			// One of the two fingers was lifted, end the two finger gesture
-			twoFinger = false;
+			// One of the two fingers went up: end the pan. The gesture
+			// stays a multi touch one until the last finger goes up,
+			// the remaining finger does nothing on its own.
+			if(panDrag)
+			{
+				event( EVENT_BUTTON_UP, 6, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
+				panDrag = false;
+			}
 		}
 	}
+}
+
+// Engage the two finger pan at the given midpoint: the engine needs the
+// same button down event a drag starts with (it enables _mouse_control3 and
+// stores the anchor), then dragMove() feeds it the incremental midpoint
+// positions. Uses the touchscreen pan path (engine data 6): a grab pan in
+// the screen plane, unlike the right mouse button drag which moves the
+// camera forward/backward with a vertical movement.
+void Wm_OHOS::startPan(float x, float y)
+{
+	event( EVENT_BUTTON_DOWN, 6, (int)x, (int)y, false, false, false );
+	dragStart(x, y);
+	panDrag = true;
 }
 
 // Anchor a new drag at the given position. The engine stores the same
@@ -645,6 +821,19 @@ void Wm_OHOS::dragStart(float x, float y)
 // back to the anchor) and the movement is scaled to lower the sensitivity.
 void Wm_OHOS::dragMove(float x, float y, int button)
 {
+	// A fresh drag starts with the engine's _first_move flag set: it only
+	// accepts a move that lands more than ~10 pixels away from the anchor
+	// of the button down event and uses that first move to drop the flag
+	// (GDSParse_ogl::gl_event). The incremental positions below never get
+	// that far on a slow drag, so the drag would never start: open the
+	// gate once with a synthetic move. It only drops the flag (and hides
+	// the cursor), it does not move the camera.
+	GDSParse_ogl *world = getWorld();
+	if(world != NULL && world->_first_move)
+	{
+		event( EVENT_MOUSE_MOVE, button, (int)(dragAnchorX + 12.0f), (int)(dragAnchorY + 12.0f), false, false, false );
+	}
+
 	float ex = dragAnchorX + (x - dragLastX) * GDS3D_MOUSE_SENSITIVITY;
 	float ey = dragAnchorY + (y - dragLastY) * GDS3D_MOUSE_SENSITIVITY;
 	dragLastX = x;

@@ -78,6 +78,7 @@ public:
 	// Mouse control
 	bool _mouse_control; // Left button
 	bool _mouse_control2; // Right button
+	bool _mouse_control3; // Touchscreen two finger pan (event data 6, HarmonyOS port)
 	bool _first_move;
 	int mouse_prev_x;
 	int mouse_prev_y;

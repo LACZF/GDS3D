@@ -74,6 +74,7 @@ GDSParse_ogl::GDSParse_ogl(class GDSProcess *process, bool generate_process) : G
 	_perfmon = false;
 	_mouse_control = false;
 	_mouse_control2 = false;
+	_mouse_control3 = false;
 	_first_move = false;
 	_temp_mouse = false;
 	_turbo = false;
@@ -824,7 +825,7 @@ void GDSParse_ogl::gl_event( int event, int data, int xpos, int ypos , bool shif
 			if (_mouse_control && !_temp_mouse) {
 				_vz += 5.0f*_speed_factor;
 			}*/
-			if(!_mouse_control && !_mouse_control2) 
+			if(!_mouse_control && !_mouse_control2 && !_mouse_control3)
 			{
 				_mouse_control = true;
 				_temp_mouse = true; // This will end after mouse button up
@@ -840,7 +841,7 @@ void GDSParse_ogl::gl_event( int event, int data, int xpos, int ypos , bool shif
 
 		if( data == 1 ) /* right button */
 		{
-			if(!_mouse_control && !_mouse_control2) 
+			if(!_mouse_control && !_mouse_control2 && !_mouse_control3)
 			{
 				_mouse_control2 = true;
 				_temp_mouse = true; // This will end after mouse button up
@@ -952,6 +953,22 @@ void GDSParse_ogl::gl_event( int event, int data, int xpos, int ypos , bool shif
 			_vz2 -= 5.0f*_speed_factor;
 		}
 
+		if ( data == 6 ) { // Touchscreen two finger pan: grab the scene and drag it (HarmonyOS port)
+			if(!_mouse_control && !_mouse_control2 && !_mouse_control3)
+			{
+				_mouse_control3 = true;
+				_temp_mouse = true; // This will end after mouse button up
+				mouse_prev_x = xpos;
+				mouse_prev_y = ypos;
+				_first_move = true;
+			}
+		}
+
+		if ( data == 7 ) { // Touchscreen two finger twist: rotate the layout in the screen plane.
+			// xpos carries the angle delta in 1/100 degrees, applied directly (no velocity)
+			_ry -= (GLfloat)xpos / 100.0f;
+		}
+
 	}
 	if( event == 1 ) /* mouse button up */
 	{
@@ -977,6 +994,14 @@ void GDSParse_ogl::gl_event( int event, int data, int xpos, int ypos , bool shif
 			}
 			_mouse_control2 = false;
 			
+		}
+		if(data == 6 && _temp_mouse && _mouse_control3) // Touchscreen two finger pan
+		{
+			if(!_first_move)
+			{
+				wm->show_mouse();
+			}
+			_mouse_control3 = false;
 		}
 		
 	}
@@ -1038,6 +1063,29 @@ void GDSParse_ogl::gl_event( int event, int data, int xpos, int ypos , bool shif
 						_vx2 -= 32.0f * _speed_factor * (GLfloat)(xpos - mouse_prev_x) / wm->screenWidth;
 						_vz2 -= 32.0f * _speed_factor * (GLfloat)(ypos - mouse_prev_y) / wm->screenHeight;
 					}
+
+					if( wm->timer( _mt, 0 ) > 0.01 )
+					{
+						wm->timer( _mt, 1 );
+						wm->move_mouse( mouse_prev_x, mouse_prev_y );
+					}
+				}
+			}
+			else if(_mouse_control3) // Touchscreen two finger pan: the scene follows the fingers in screen space
+			{
+				if(_first_move)
+				{
+					wm->hide_mouse();
+					_first_move = false;
+				}
+				else
+				{
+					// Grab pan: moving the fingers right/down moves the scene right/down
+					// (the camera moves the other way). Unlike the right button drag above
+					// the vertical movement pans in the screen plane instead of moving
+					// the camera forward/backward.
+					_vx2 += 32.0f * _speed_factor * (GLfloat)(xpos - mouse_prev_x) / wm->screenWidth;
+					_vy2 -= 32.0f * _speed_factor * (GLfloat)(ypos - mouse_prev_y) / wm->screenHeight;
 
 					if( wm->timer( _mt, 0 ) > 0.01 )
 					{

@@ -295,6 +295,13 @@ Wheel Up/Down:      Move Up/Down
 <Ctrl> Wheel Up:    Hide Last Visible Layer / Change Ruler Layer
 <Ctrl> Wheel Down:  Show Last Invisible Layer / Change Ruler Layer
 
+Touch (HarmonyOS):
+Single Finger Drag: Rotate
+Single Finger Tap:  Select / Trace Net
+Two Finger Drag:    Pan (The Scene Follows The Fingers)
+Two Finger Pinch:   Zoom In/Out
+Two Finger Twist:   Rotate The Layout In The Screen Plane
+
 8. Contact Information & License
 
 GDS3D is created by Jasper Velner and Michiel Soer, from the Integrated Circuit Design Group of the University of Twente: http://www.icd.el.utwente.nl/

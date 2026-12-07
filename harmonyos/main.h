@@ -54,14 +54,23 @@ private:
 
 	// Touch gesture state
 	struct touch_point {
-		bool pressed;
 		float x, y;
 	};
-	map<int, touch_point> touches;	// Active touch points by finger id
+	map<int, touch_point> touches;	// Currently pressed fingers by finger id (tracked from the event stream, isPressed is not reliable)
 	float tapStartX, tapStartY;	// Single finger tap detection
 	struct timespec tapStartTime;
-	bool twoFinger;			// Two finger gesture (pan/zoom) in progress
-	float pinchDistance;		// Distance between the two fingers during a pinch
+	bool twoFinger;			// Multi touch gesture (pan/zoom/twist) seen, until the last finger goes up
+	float twoFingerStartX, twoFingerStartY;	// Midpoint where the two finger gesture started
+	bool zoomEngaged;		// Pinch zoom engaged (clear finger distance change seen)
+	bool twistEngaged;		// Two finger twist rotation engaged
+	float twistAccum;		// Twist angle accumulated before the rotation engages
+	float twistLastAngle;		// Angle of the finger pair at the previous event
+	bool rotateDrag;		// Single finger rotation drag engaged (button down 0 sent)
+	bool panDrag;			// Two finger pan engaged (button down 6 sent)
+	float pinchStartDistance;	// Finger distance when the two finger gesture started
+	int pinchZoomLevel;		// Pinch zoom steps applied so far in this gesture
+
+	void startPan(float x, float y);
 
 	EventKey translateKey(int keycode);
 

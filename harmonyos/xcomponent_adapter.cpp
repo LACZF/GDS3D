@@ -108,6 +108,12 @@ static void DispatchTouchEventCB(OH_NativeXComponent *component, void *window)
 	if(OH_NativeXComponent_GetTouchEvent(component, window, &sdkEvent) != OH_NATIVEXCOMPONENT_RESULT_SUCCESS)
 		return;
 
+	if(sdkEvent.type != OH_NATIVEXCOMPONENT_MOVE)
+	{
+		GDS3D_LOGI("Touch event: type=%{public}d id=%{public}d x=%{public}f y=%{public}f numPoints=%{public}u",
+			(int)sdkEvent.type, sdkEvent.id, sdkEvent.x, sdkEvent.y, sdkEvent.numPoints);
+	}
+
 	// Convert the SDK touch event to the neutral bridge type
 	GDS3D_TouchEvent event;
 

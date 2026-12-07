@@ -34,7 +34,7 @@ WinKeymap::WinKeymap()
 	// fit at the current font metrics, clamped to the screen
 	int keymapWidth = 66 * GDS3D_FONT_ADVANCE + 45;
 #ifdef __OHOS__
-	int keymapRows = 39;
+	int keymapRows = 43;
 #else
 	int keymapRows = 34;
 #endif
@@ -84,10 +84,15 @@ WinKeymap::WinKeymap()
 	item->Text = "<Ctrl> Wheel Down:  Show Last Invisible Layer / Change Ruler Layer"; AddItem(item);
 #ifdef __OHOS__
 	item->Text = "   "; AddItem(item); // Must be unique from the other space items
-	item->Text = "TOUCHPAD & UI"; AddItem(item);
-	item->Text = "Touchpad Pinch:     Zoom In/Out"; AddItem(item);
-	item->Text = "Layer +/- Buttons:  Show/Hide Layer"; AddItem(item);
-	item->Text = "Locate Button:      Center View (Keep Angle/Zoom)"; AddItem(item);
+	item->Text = "TOUCH / TOUCHPAD & UI"; AddItem(item);
+	item->Text = "1-Finger Drag:       Rotate"; AddItem(item);
+	item->Text = "1-Finger Tap:        Select / Trace Net"; AddItem(item);
+	item->Text = "2-Finger Drag:       Pan (Scene Follows Fingers)"; AddItem(item);
+	item->Text = "2-Finger Pinch:      Zoom In/Out"; AddItem(item);
+	item->Text = "2-Finger Twist:      Rotate Layout"; AddItem(item);
+	item->Text = "Touchpad Pinch:      Zoom In/Out"; AddItem(item);
+	item->Text = "Layer +/- Buttons:   Show/Hide Layer"; AddItem(item);
+	item->Text = "Locate Button:       Center View (Keep Angle/Zoom)"; AddItem(item);
 #endif
 
 	if (item)

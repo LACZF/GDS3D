@@ -67,8 +67,9 @@ Input mapping
 |------------------------------------|------------------------------------|
 | Single finger drag                 | Left mouse drag: rotate view       |
 | Single finger tap (short, no move) | Left click: select / trace net     |
-| Two finger drag                    | Right mouse drag: walk and strafe  |
-| Two finger pinch out / in          | Wheel up / down: move up / down    |
+| Two finger drag                    | Touch pan (engine data 6): grab pan, the scene follows the fingers in the screen plane |
+| Two finger pinch out / in          | Zoom in / out (camera forward / backward) |
+| Two finger twist                   | Rotate the layout in the screen plane (engine data 7) |
 | Mouse (HarmonyOS PC, 2-in-1)       | Directly mapped to mouse events    |
 | Keyboard (XComponent key events)   | Translated to `EventKey`           |
 
