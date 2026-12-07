@@ -540,6 +540,18 @@ static napi_value CenterView(napi_env env, napi_callback_info info)
 	return result;
 }
 
+// napi: gds3d.help()
+// Help menu entry: show / hide the in-app help window (the keymap
+// overlay, same as the F1 key)
+static napi_value Help(napi_env env, napi_callback_info info)
+{
+	gds3d_toggle_help();
+
+	napi_value result = NULL;
+	napi_get_undefined(env, &result);
+	return result;
+}
+
 // Runs on the ArkTS thread for every screenshot saved by the engine:
 // calls the JS listener registered with gds3d.onScreenshot(path)
 static void ScreenshotTsfnCall(napi_env env, napi_value jsCallback, void *context, void *data)
@@ -677,6 +689,10 @@ static napi_value ModuleInit(napi_env env, napi_value exports)
 	napi_value fnCenterView = NULL;
 	napi_create_function(env, "centerView", NAPI_AUTO_LENGTH, CenterView, NULL, &fnCenterView);
 	napi_set_named_property(env, exports, "centerView", fnCenterView);
+
+	napi_value fnHelp = NULL;
+	napi_create_function(env, "help", NAPI_AUTO_LENGTH, Help, NULL, &fnHelp);
+	napi_set_named_property(env, exports, "help", fnHelp);
 
 	napi_value fnOnScreenshot = NULL;
 	napi_create_function(env, "onScreenshot", NAPI_AUTO_LENGTH, OnScreenshot, NULL, &fnOnScreenshot);

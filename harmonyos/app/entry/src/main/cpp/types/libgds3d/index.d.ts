@@ -42,6 +42,12 @@ export const layerStep: (direction: number) => void;
 export const centerView: () => void;
 
 /**
+ * Show / hide the in-app help window (the keymap overlay, same as
+ * the F1 key).
+ */
+export const help: () => void;
+
+/**
  * Register a listener called with the sandbox path of every screenshot
  * saved by the viewer (F8), so the UI can copy it into the system
  * photo gallery.

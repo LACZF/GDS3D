@@ -113,6 +113,9 @@ void gds3d_key(int action, int keycode);
 // Recenter the view on the layout center without changing the viewing
 // angle or the zoom
 void gds3d_center_view(void);
+// Show / hide the in-app help window (the keymap overlay, same as the
+// F1 key)
+void gds3d_toggle_help(void);
 // Set the callback invoked with the absolute path of every screenshot
 // saved by the engine (F8) so the adapter can copy it into the system
 // photo gallery

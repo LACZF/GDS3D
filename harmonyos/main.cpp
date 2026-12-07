@@ -1051,6 +1051,13 @@ extern "C" void gds3d_center_view(void)
 		g_root->getWorld()->center_view();
 }
 
+extern "C" void gds3d_toggle_help(void)
+{
+	// The in-app help (keymap overlay) is toggled by the F1 key up
+	// event: route through the regular key path
+	gds3d_key(OHOS_KEY_ACTION_UP, OHOS_KEY_F1);
+}
+
 extern "C" void gds3d_set_screenshot_callback(void (*callback)(const char *path))
 {
 	set_screenshot_callback(callback);

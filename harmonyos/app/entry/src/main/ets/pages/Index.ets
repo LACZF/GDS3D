@@ -386,6 +386,12 @@ struct Index {
             }
           },
           {
+            value: '帮助',
+            action: () => {
+              gds3d.help();
+            }
+          },
+          {
             value: '关于',
             action: () => {
               this.aboutDialogController.open();
