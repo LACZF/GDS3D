@@ -49,14 +49,14 @@ struct AboutDialog {
   build() {
     Column({ space: 16 }) {
       Column({ space: 4 }) {
-        Text('GDS3D')
+        Text('芯立方')
           .fontSize(24)
           .fontWeight(FontWeight.Bold)
         Text(this.version === '' ? 'GDSII 芯片版图 3D 查看器' : `GDSII 芯片版图 3D 查看器 · v${this.version}`)
           .fontSize(14)
       }
 
-      Text('GDS3D 将 GDSII 格式的集成电路版图文件渲染为直观的三维立体结构，'
+      Text('芯立方将 GDSII 格式的集成电路版图文件渲染为直观的三维立体结构，'
         + '支持图层显示控制、缩放平移、视角旋转与一键定位，'
         + '帮助工程师高效浏览与分析芯片版图。')
         .fontSize(14)
@@ -65,7 +65,7 @@ struct AboutDialog {
       Divider()
 
       Column({ space: 4 }) {
-        Text('本项目基于以下开源项目开发：')
+        Text('基于开源项目 GDS3D 开发（LGPL）：')
           .fontSize(14)
         Text('https://github.com/trilomix/GDS3D.git')
           .fontSize(14)
@@ -186,7 +186,7 @@ struct Index {
   // Startup question: open the bundled example or pick files
   private showStartupDialog(): void {
     this.getUIContext().showAlertDialog({
-      title: 'GDS3D',
+      title: '芯立方',
       message: '打开示例版图，或选择 GDS / Tech 文件？',
       autoCancel: true,
       primaryButton: {

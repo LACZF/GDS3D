@@ -9,7 +9,9 @@ New in v2.0:
 - Touchpad pinch zoom, per-layer display buttons and a locate button.
 - F8 captures a high resolution screenshot saved to the photo gallery.
 - About dialog with the application introduction and project links.
-- New layered GDS3D app icon.
+- Help entry in the file menu toggles the in-app keymap (same as F1).
+- Renamed the application to 芯立方 (Chip Cube) with a new icon: an
+  isometric cube of stacked chip layout layers.
 
 New in v1.9:
 - Improve HighLigth Speed for large design
