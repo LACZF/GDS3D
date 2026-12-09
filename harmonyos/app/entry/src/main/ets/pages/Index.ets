@@ -329,7 +329,13 @@ struct Index {
         // ArkUI (see BaseEvent.axisVertical in the SDK docs): the wheel
         // itself toggles layers through the axis path, so the
         // synthesized pinch must not zoom.
-        .gesture(
+        // Bound with parallelGesture: a normal gesture binding takes part
+        // in the ArkUI gesture arbitration and on phones / tablets can
+        // claim the touch screen stream, canceling the native XComponent
+        // touch dispatch (no zoom / pan / rotate at all). A parallel
+        // gesture recognizes without competing, so the native touch path
+        // keeps every touch screen event.
+        .parallelGesture(
           PinchGesture({ fingers: 2 })
             .onActionStart((event: GestureEvent) => {
               this.lastPinchScale = 1.0;
@@ -435,6 +441,18 @@ struct Index {
           .focusable(false)
           .onClick(() => {
             gds3d.centerView();
+          })
+
+        Button('复位')
+          .fontSize(16)
+          .fontColor(Color.White)
+          .width(56)
+          .height(44)
+          .padding({ left: 2, right: 2 })
+          .backgroundColor('#66000000')
+          .focusable(false)
+          .onClick(() => {
+            gds3d.resetView();
           })
       }
       .margin({ top: 68, right: 12 })

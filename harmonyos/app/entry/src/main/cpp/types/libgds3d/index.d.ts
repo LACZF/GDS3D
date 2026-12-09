@@ -42,6 +42,12 @@ export const layerStep: (direction: number) => void;
 export const centerView: () => void;
 
 /**
+ * Reset the whole display to the startup default: viewing angle,
+ * zoom and position.
+ */
+export const resetView: () => void;
+
+/**
  * Show / hide the in-app help window (the keymap overlay, same as
  * the F1 key).
  */

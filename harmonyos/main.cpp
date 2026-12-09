@@ -519,10 +519,51 @@ void Wm_OHOS::requestFrame()
 // twist rotation: below it the finger pair is considered to wobble
 #define GDS3D_TOUCH_TWIST_ENGAGE_ANGLE 0.14f
 
+// Single event finger pair angle change (in radians, about 20 degrees)
+// above which the change is a pair order swap or a tracking glitch, not
+// a rotation: the twist ignores it and drops the accumulated angle
+#define GDS3D_TOUCH_TWIST_GLITCH_ANGLE 0.35f
+
+// Finger distance deviation from the gesture start (fraction of the
+// start distance) that resets the twist accumulation: a real twist
+// keeps the finger distance, while a pinch also drifts the pair angle
+// (one finger position lagging the other) and must never accumulate
+// to the twist engage angle
+#define GDS3D_TOUCH_TWIST_PINCH_GUARD 0.08f
+
+// A tracked finger whose position was not refreshed for this long is
+// considered lifted: real pressed fingers are refreshed by every touch
+// event (their own events or the points array), while a finger whose
+// lift event was never delivered (or was reported under another
+// finger's id) goes stale and would otherwise stay tracked forever,
+// turning later single finger drags into two finger gestures
+#define GDS3D_TOUCH_STALE_MS 250
+
+// Monotonic clock in milliseconds, used for the touch finger staleness
+static uint64_t gds3d_monotonic_ms()
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+}
+
 void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 {
 	if(!run)
 		return;
+
+	uint64_t stampMs = gds3d_monotonic_ms();
+
+	// Drop the stale fingers first: a finger whose position has not
+	// been refreshed for a while is no longer pressed (its lift was
+	// never delivered), and a fresh gesture must not see it
+	for(map<int,touch_point>::iterator it = touches.begin(); it != touches.end(); )
+	{
+		if(stampMs - it->second.updatedMs > GDS3D_TOUCH_STALE_MS)
+			touches.erase(it++);
+		else
+			++it;
+	}
 
 	// The isPressed flag of the touch points is not reliable on all
 	// devices (it can stay false even while the finger is down): track
@@ -531,7 +572,15 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 	// the DOWN be missed) and leaves on its UP / CANCEL event, so the
 	// map holds exactly the currently pressed fingers.
 
-	// Update the position of every tracked finger from the points array
+	// Update the tracked fingers from the points array: the position of
+	// every already tracked finger, and the tracking of a new finger
+	// that first appears in a multi point event. Some devices report
+	// the second finger landing not as its own down event but as a move
+	// of the first finger that carries two points: without picking the
+	// new finger up from the array there, it would never be tracked
+	// and every two finger gesture would look like a single finger one.
+	// A single point event adds nothing: on a device whose point ids
+	// and event id would not match, that could double-track a finger.
 	for(uint32_t i=0;i<touchEvent.numPoints && i<GDS3D_MAX_TOUCH_POINTS;i++)
 	{
 		const GDS3D_TouchPoint &p = touchEvent.points[i];
@@ -541,6 +590,14 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 		{
 			it->second.x = p.x;
 			it->second.y = p.y;
+			it->second.updatedMs = stampMs;
+		}
+		else if(touchEvent.numPoints >= 2)
+		{
+			touch_point &tp = touches[p.id];
+			tp.x = p.x;
+			tp.y = p.y;
+			tp.updatedMs = stampMs;
 		}
 	}
 
@@ -550,16 +607,27 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 		touch_point &tp = touches[touchEvent.id];
 		tp.x = touchEvent.x;
 		tp.y = touchEvent.y;
+		tp.updatedMs = stampMs;
 	}
 	else if(touchEvent.type == GDS3D_TOUCH_MOVE)
 	{
-		if(touches.find(touchEvent.id) == touches.end())
+		map<int,touch_point>::iterator it = touches.find(touchEvent.id);
+		if(it != touches.end())
+		{
+			// Refresh the moving finger from the event itself too:
+			// a device that reports no points array still moves it
+			it->second.x = touchEvent.x;
+			it->second.y = touchEvent.y;
+			it->second.updatedMs = stampMs;
+		}
+		else
 		{
 			// This finger was never tracked (its DOWN was missed):
 			// start tracking it now so a drag still works
 			touch_point &tp = touches[touchEvent.id];
 			tp.x = touchEvent.x;
 			tp.y = touchEvent.y;
+			tp.updatedMs = stampMs;
 
 			if(touches.size() == 1)
 			{
@@ -586,7 +654,11 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 	}
 
 	// Count the pressed fingers and locate the first two of them
-	// (single finger position / two finger pair)
+	// (single finger position / two finger pair). The tracked fingers
+	// are the primary source; a device that reports every finger with
+	// the same id can never fill the map with two entries, so when the
+	// map falls short of a pair, a multi point event with two distinct
+	// positions provides the pair directly from the points array.
 	unsigned int pressedCount = 0;
 	float x1 = 0.0f, y1 = 0.0f, x2 = 0.0f, y2 = 0.0f;
 	for(map<int,touch_point>::iterator it = touches.begin(); it != touches.end(); ++it)
@@ -603,6 +675,60 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 		}
 		pressedCount++;
 	}
+	if(pressedCount < 2 && touchEvent.type != GDS3D_TOUCH_CANCEL && touchEvent.numPoints >= 2)
+	{
+		const GDS3D_TouchPoint &p1 = touchEvent.points[0];
+		const GDS3D_TouchPoint &p2 = touchEvent.points[1];
+		if(fabsf(p2.x - p1.x) + fabsf(p2.y - p1.y) > 1.0f)
+		{
+			x1 = p1.x;
+			y1 = p1.y;
+			x2 = p2.x;
+			y2 = p2.y;
+			pressedCount = 2;
+		}
+	}
+
+	// Two finger gesture start: on whatever event first sees two
+	// pressed fingers. The second finger landing is a down event on
+	// most devices, but on some it is only a move of the first finger
+	// carrying the new point, so the start cannot key on the event
+	// type alone.
+	if(!twoFinger && pressedCount >= 2)
+	{
+		// Second finger landed: two finger gesture (pan / pinch / twist).
+		// The pan starts right away; the zoom and the twist engage only
+		// on a clear pinch (finger distance change) or twist (angle
+		// change), so a plain two finger slide only pans.
+		if(rotateDrag)
+		{
+			// End the single finger rotation drag
+			event( EVENT_BUTTON_UP, 0, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
+			rotateDrag = false;
+		}
+		twoFinger = true;
+		pinchStartDistance = sqrtf((x2-x1)*(x2-x1) + (y2-y1)*(y2-y1));
+		pinchZoomLevel = 0;
+		zoomEngaged = false;
+		twistEngaged = false;
+		twistAccum = 0.0f;
+		twistLastAngle = atan2f(y2-y1, x2-x1);
+		twoFingerStartX = (x1+x2)*0.5f;
+		twoFingerStartY = (y1+y2)*0.5f;
+		startPan((x1+x2)*0.5f, (y1+y2)*0.5f);
+		GDS3D_LOGI("Touch: two finger gesture started");
+	}
+	else if(twoFinger && pressedCount == 1)
+	{
+		// One of the two fingers went up: end the pan. The gesture
+		// stays a multi touch one until the last finger goes up, the
+		// remaining finger does nothing on its own.
+		if(panDrag)
+		{
+			event( EVENT_BUTTON_UP, 6, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
+			panDrag = false;
+		}
+	}
 
 	if(touchEvent.type == GDS3D_TOUCH_DOWN)
 	{
@@ -614,30 +740,6 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 			clock_gettime(CLOCK_MONOTONIC, &tapStartTime);
 			twoFinger = false;
 			rotateDrag = false;
-		}
-		else if(pressedCount == 2)
-		{
-			// Second finger landed: two finger gesture (pan / pinch / twist).
-			// The pan starts right away; the zoom and the twist engage only
-			// on a clear pinch (finger distance change) or twist (angle
-			// change), so a plain two finger slide only pans.
-			if(rotateDrag)
-			{
-				// End the single finger rotation drag
-				event( EVENT_BUTTON_UP, 0, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
-				rotateDrag = false;
-			}
-			twoFinger = true;
-			pinchStartDistance = sqrtf((x2-x1)*(x2-x1) + (y2-y1)*(y2-y1));
-			pinchZoomLevel = 0;
-			zoomEngaged = false;
-			twistEngaged = false;
-			twistAccum = 0.0f;
-			twistLastAngle = atan2f(y2-y1, x2-x1);
-			twoFingerStartX = (x1+x2)*0.5f;
-			twoFingerStartY = (y1+y2)*0.5f;
-			startPan((x1+x2)*0.5f, (y1+y2)*0.5f);
-			GDS3D_LOGI("Touch: two finger gesture started");
 		}
 	}
 	else if(touchEvent.type == GDS3D_TOUCH_MOVE)
@@ -656,12 +758,16 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 			float midDx = mx - twoFingerStartX;
 			float midDy = my - twoFingerStartY;
 			float midMove = sqrtf(midDx*midDx + midDy*midDy);
+			float distChange = fabsf(distance - pinchStartDistance);
 
 			// Two finger pinch zoom (engine data 4 / 5): engages only when
 			// the finger distance clearly changes more than the midpoint
 			// moves (a deliberate pinch, not a two finger slide with the
 			// fingers drifting apart a little), then zooms one step per
-			// crossed distance band.
+			// crossed distance band. The pinch and the twist both read
+			// the same finger pair geometry: whichever engages first owns
+			// the gesture, a twist already engaged locks the zoom out
+			// (and the other way around below).
 			if(pinchStartDistance > 1.0f)
 			{
 				int level;
@@ -670,8 +776,7 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 				else
 					level = - (int)( (pinchStartDistance - distance) / (pinchStartDistance * GDS3D_TOUCH_PINCH_ZOOM_RATIO) );
 
-				float distChange = fabsf(distance - pinchStartDistance);
-				if(!zoomEngaged && distChange > pinchStartDistance * GDS3D_TOUCH_PINCH_LOCK_RATIO && distChange > 1.5f * midMove)
+				if(!zoomEngaged && !twistEngaged && distChange > pinchStartDistance * GDS3D_TOUCH_PINCH_LOCK_RATIO && distChange > 1.5f * midMove)
 				{
 					zoomEngaged = true;
 					GDS3D_LOGI("Touch: pinch zoom engaged");
@@ -696,32 +801,65 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 			}
 
 			// Two finger twist: rotates the layout in the screen plane
-			// (engine data 7, a direct _ry update). Engages after a small
-			// angle so a pan or a pinch with wobbling fingers does not
-			// rotate.
-			float twistDelta = angle - twistLastAngle;
-			if(twistDelta > (float)M_PI)
-				twistDelta -= 2.0f * (float)M_PI;
-			else if(twistDelta < -(float)M_PI)
-				twistDelta += 2.0f * (float)M_PI;
-			twistLastAngle = angle;
-
-			if(!twistEngaged)
+			// (engine data 7, a direct _ry update). Engages after a clear
+			// one way rotation of the finger pair: the angle wobble of a
+			// plain pan never accumulates to the engage angle (a direction
+			// change drops what was accumulated), and a pair order swap
+			// (the two tracked points trading places, seen as a near 180
+			// degrees single event jump) is not a rotation at all. A
+			// pinch zoom that already engaged locks the twist out: the
+			// fingers curving during a pinch must not rotate the view.
+			if(!zoomEngaged)
 			{
-				twistAccum += twistDelta;
-				if(fabsf(twistAccum) >= GDS3D_TOUCH_TWIST_ENGAGE_ANGLE)
+				float twistDelta = angle - twistLastAngle;
+				if(twistDelta > (float)M_PI)
+					twistDelta -= 2.0f * (float)M_PI;
+				else if(twistDelta < -(float)M_PI)
+					twistDelta += 2.0f * (float)M_PI;
+				twistLastAngle = angle;
+
+				if(fabsf(twistDelta) <= GDS3D_TOUCH_TWIST_GLITCH_ANGLE)
 				{
-					twistEngaged = true;
-					GDS3D_LOGI("Touch: twist rotation engaged");
+					if(!twistEngaged)
+					{
+						// The fingers pinching apart drops the accumulated
+						// angle: a real twist keeps the finger distance, while
+						// a pinch also drifts the pair angle (one finger
+						// position lagging the other) and must never
+						// accumulate to the engage angle
+						if(distChange > GDS3D_TOUCH_TWIST_PINCH_GUARD * pinchStartDistance)
+							twistAccum = 0.0f;
+						// Only a consistent one way rotation accumulates
+						if((twistDelta < 0.0f && twistAccum > 0.0f) || (twistDelta > 0.0f && twistAccum < 0.0f))
+							twistAccum = 0.0f;
+						twistAccum += twistDelta;
+						if(fabsf(twistAccum) >= GDS3D_TOUCH_TWIST_ENGAGE_ANGLE)
+						{
+							twistEngaged = true;
+							GDS3D_LOGI("Touch: twist rotation engaged");
+						}
+					}
+					if(twistEngaged)
+					{
+						// A positive delta twists the finger pair clockwise on the
+						// screen (y grows downwards), which decreases the engine
+						// _ry rotation
+						float deg = twistDelta * (180.0f / (float)M_PI);
+						event( EVENT_BUTTON_DOWN, 7, (int)(deg * 100.0f), (int)my, false, false, false );
+					}
+				}
+				else
+				{
+					// A single event cannot turn the finger pair by a fifth of
+					// a turn: the pair order swapped or the tracking glitched,
+					// forget the accumulated angle and do not rotate
+					twistAccum = 0.0f;
 				}
 			}
-			if(twistEngaged)
+			else
 			{
-				// A positive delta twists the finger pair clockwise on the
-				// screen (y grows downwards), which decreases the engine
-				// _ry rotation
-				float deg = twistDelta * (180.0f / (float)M_PI);
-				event( EVENT_BUTTON_DOWN, 7, (int)(deg * 100.0f), (int)my, false, false, false );
+				// The pinch zoom owns the gesture: drop the twist state
+				twistAccum = 0.0f;
 			}
 		}
 		else if(!twoFinger && pressedCount == 1)
@@ -775,24 +913,13 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 				}
 			}
 
-			panDrag = false;
-			twoFinger = false;
-			zoomEngaged = false;
-			twistEngaged = false;
-			touches.clear();
-		}
-		else if(pressedCount == 1 && twoFinger)
-		{
-			// One of the two fingers went up: end the pan. The gesture
-			// stays a multi touch one until the last finger goes up,
-			// the remaining finger does nothing on its own.
-			if(panDrag)
-			{
-				event( EVENT_BUTTON_UP, 6, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
-				panDrag = false;
-			}
-		}
+		panDrag = false;
+		twoFinger = false;
+		zoomEngaged = false;
+		twistEngaged = false;
+		touches.clear();
 	}
+}
 }
 
 // Engage the two finger pan at the given midpoint: the engine needs the
@@ -1049,6 +1176,12 @@ extern "C" void gds3d_center_view(void)
 {
 	if(g_root != NULL && g_root->getWorld() != NULL)
 		g_root->getWorld()->center_view();
+}
+
+extern "C" void gds3d_reset_view(void)
+{
+	if(g_root != NULL && g_root->getWorld() != NULL)
+		g_root->getWorld()->init_viewposition();
 }
 
 extern "C" void gds3d_toggle_help(void)

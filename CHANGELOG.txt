@@ -1,3 +1,15 @@
+New in v2.0.1:
+
+- Reset view button (复位) restoring the full startup view: position,
+  angle and zoom (the locate button only recenters the layout).
+- Fixed the two finger touch gestures on phones and tablets: the second
+  finger is now tracked when the device reports it without its own
+  touch-down event, and stale touches (missed touch-up events) no
+  longer trigger a two finger gesture.
+- Pinch zoom and twist rotation no longer bleed into each other: the
+  twist only engages while the finger distance stays constant, and a
+  panning wobble no longer rotates the layout.
+
 New in v2.0:
 
 - Official HarmonyOS (OpenHarmony) port with a native OpenGL ES renderer.

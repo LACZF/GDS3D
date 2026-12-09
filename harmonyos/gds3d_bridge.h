@@ -113,6 +113,9 @@ void gds3d_key(int action, int keycode);
 // Recenter the view on the layout center without changing the viewing
 // angle or the zoom
 void gds3d_center_view(void);
+// Reset the whole display to the startup default: viewing angle,
+// zoom and position (engine init_viewposition)
+void gds3d_reset_view(void);
 // Show / hide the in-app help window (the keymap overlay, same as the
 // F1 key)
 void gds3d_toggle_help(void);

@@ -55,6 +55,7 @@ private:
 	// Touch gesture state
 	struct touch_point {
 		float x, y;
+		uint64_t updatedMs;	// Monotonic time of the last position refresh (a real pressed finger is refreshed by every event)
 	};
 	map<int, touch_point> touches;	// Currently pressed fingers by finger id (tracked from the event stream, isPressed is not reliable)
 	float tapStartX, tapStartY;	// Single finger tap detection

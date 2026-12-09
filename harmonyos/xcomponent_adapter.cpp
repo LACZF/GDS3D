@@ -28,6 +28,8 @@
 // with the SDK key code enum (ace/xcomponent/native_xcomponent_key_event.h).
 
 #include <string>
+#include <stdio.h>
+#include <string.h>
 #include <time.h>
 #include <hilog/log.h>
 #include <arkui/ui_input_event.h>
@@ -108,10 +110,27 @@ static void DispatchTouchEventCB(OH_NativeXComponent *component, void *window)
 	if(OH_NativeXComponent_GetTouchEvent(component, window, &sdkEvent) != OH_NATIVEXCOMPONENT_RESULT_SUCCESS)
 		return;
 
-	if(sdkEvent.type != OH_NATIVEXCOMPONENT_MOVE)
+	// Log every non move event and every 20th move one (a moving finger
+	// floods the log otherwise), with the first two touch points so
+	// device specific multi touch quirks stay diagnosable
+	static uint32_t moveLogSample = 0;
+	if(sdkEvent.type != OH_NATIVEXCOMPONENT_MOVE || (moveLogSample++ % 20) == 0)
 	{
-		GDS3D_LOGI("Touch event: type=%{public}d id=%{public}d x=%{public}f y=%{public}f numPoints=%{public}u",
-			(int)sdkEvent.type, sdkEvent.id, sdkEvent.x, sdkEvent.y, sdkEvent.numPoints);
+		char pointInfo[96] = "";
+		if(sdkEvent.numPoints > 0)
+		{
+			snprintf(pointInfo, sizeof(pointInfo), " p0=%d:%.0f,%.0f",
+				(int)sdkEvent.touchPoints[0].id, sdkEvent.touchPoints[0].x, sdkEvent.touchPoints[0].y);
+		}
+		if(sdkEvent.numPoints > 1)
+		{
+			char p1[40];
+			snprintf(p1, sizeof(p1), " p1=%d:%.0f,%.0f",
+				(int)sdkEvent.touchPoints[1].id, sdkEvent.touchPoints[1].x, sdkEvent.touchPoints[1].y);
+			strncat(pointInfo, p1, sizeof(pointInfo) - strlen(pointInfo) - 1);
+		}
+		GDS3D_LOGI("Touch event: type=%{public}d id=%{public}d x=%{public}f y=%{public}f numPoints=%{public}u%{public}s",
+			(int)sdkEvent.type, sdkEvent.id, sdkEvent.x, sdkEvent.y, sdkEvent.numPoints, pointInfo);
 	}
 
 	// Convert the SDK touch event to the neutral bridge type
@@ -540,6 +559,18 @@ static napi_value CenterView(napi_env env, napi_callback_info info)
 	return result;
 }
 
+// napi: gds3d.resetView()
+// Reset display button: restore the startup default view (angle,
+// zoom and position, engine init_viewposition)
+static napi_value ResetView(napi_env env, napi_callback_info info)
+{
+	gds3d_reset_view();
+
+	napi_value result = NULL;
+	napi_get_undefined(env, &result);
+	return result;
+}
+
 // napi: gds3d.help()
 // Help menu entry: show / hide the in-app help window (the keymap
 // overlay, same as the F1 key)
@@ -689,6 +720,10 @@ static napi_value ModuleInit(napi_env env, napi_value exports)
 	napi_value fnCenterView = NULL;
 	napi_create_function(env, "centerView", NAPI_AUTO_LENGTH, CenterView, NULL, &fnCenterView);
 	napi_set_named_property(env, exports, "centerView", fnCenterView);
+
+	napi_value fnResetView = NULL;
+	napi_create_function(env, "resetView", NAPI_AUTO_LENGTH, ResetView, NULL, &fnResetView);
+	napi_set_named_property(env, exports, "resetView", fnResetView);
 
 	napi_value fnHelp = NULL;
 	napi_create_function(env, "help", NAPI_AUTO_LENGTH, Help, NULL, &fnHelp);
