@@ -1,3 +1,20 @@
+New in v2.0.2:
+
+- Non-blocking GEO export (F): the export runs on a background thread
+  with an on-screen progress indication, and the clipper and Voronoi
+  stages are processed in parallel (multi core speedup).
+- Shortcut actions in the file menu (screenshot, performance monitor,
+  legend, explode view, ruler, highlight trace, top cell selection and
+  GEO export), usable without a keyboard.
+- Top cell and legend windows drawn 1.5x larger with a scalable overlay
+  font, and the top cell window height fits its content.
+- The whole list row is now the click target: tapping the layer name or
+  the cell name works, instead of only the small checkbox strip.
+- Fixed the touchpad tap on HarmonyOS PC: a tap was delivered both as a
+  touch sequence and as a mouse press/release pair, which toggled a
+  list entry twice and cancelled itself out, and a press and hold that
+  stays in place now also counts as a tap.
+
 New in v2.0.1:
 
 - Reset view button (复位) restoring the full startup view: position,
