@@ -458,49 +458,74 @@ bool ListView::Event(int event, int data, int x, int y, bool shift, bool control
 				switch (event) {
 				case 0: // Button down
 
-					// Find index of clicked item
-					if ((_Y + _Height - Scale(35) - y) % Scale(20) >= 0 && (_Y + _Height - Scale(35) - y) % Scale(20) <= Scale(12)) {
-						listindex = (_Y + _Height - Scale(35) - y) / Scale(20);
-						eventitem = find_visible(_FirstVisible, listindex);
+				// Find index of clicked item (the whole row height is
+				// clickable, not just the top strip with the boxes)
+				if ((_Y + _Height - Scale(35) - y) % Scale(20) >= 0) {
+					listindex = (_Y + _Height - Scale(35) - y) / Scale(20);
+					eventitem = find_visible(_FirstVisible, listindex);
 
-						if (eventitem) {
-							// Find left coordinates of selection box and expansion arrow
-							if (_SelectionBox)
-								selectionleft = _X + Scale(10) + Scale(LV_INDENT * eventitem->Level) + (int(_ColorBox)) * Scale(20);
+					if (eventitem) {
+						// Find left coordinates of selection box and expansion arrow
+						if (_SelectionBox)
+							selectionleft = _X + Scale(10) + Scale(LV_INDENT * eventitem->Level) + (int(_ColorBox)) * Scale(20);
+						else
+							selectionleft = -1;
+
+						if (eventitem->State == -1)
+							expansionleft = -1;
+						else
+							expansionleft = _X + Scale(10) + Scale(LV_INDENT * eventitem->Level) + (int(_ColorBox + _SelectionBox)) * Scale(20);
+
+						// Selection box clicked
+						if (selectionleft > -1 && x >= selectionleft && x <= selectionleft + Scale(12)) {
+
+							// Clear any other selected items if _SingleSelect is true
+							if (_SingleSelect)
+								clear_selected();
+
+							// Set state (inverse of previous state in multi-select mode or always on in single-select mode)
+							eventitem->Selected = !eventitem->Selected | _SingleSelect;
+
+							info.EventID = LV_EVENT_SELECTED_CHANGED;
+							info.Item = eventitem;
+						}
+					// Expansion triangle clicked
+					else if (expansionleft > -1 && x >= expansionleft && x <= expansionleft + Scale(8)) {
+							if (eventitem->State == 0)
+								eventitem->State = 1;
 							else
-								selectionleft = -1;
+								eventitem->State = 0;
 
-							if (eventitem->State == -1)
-								expansionleft = -1;
+							recalc_firstvisible();
+							info.EventID = LV_EVENT_STATE_CHANGED;
+							info.Item = eventitem;
+						}
+						// Clicked anywhere else on the row: treat it like the
+						// selection box (or the expansion triangle if there is
+						// no selection box) so the full row acts as the click
+						// target. The small boxes alone are too hard to hit on
+						// a touch screen.
+						else if (selectionleft > -1) {
+							if (_SingleSelect)
+								clear_selected();
+
+							eventitem->Selected = !eventitem->Selected | _SingleSelect;
+
+							info.EventID = LV_EVENT_SELECTED_CHANGED;
+							info.Item = eventitem;
+						}
+						else if (expansionleft > -1) {
+							if (eventitem->State == 0)
+								eventitem->State = 1;
 							else
-								expansionleft = _X + Scale(10) + Scale(LV_INDENT * eventitem->Level) + (int(_ColorBox + _SelectionBox)) * Scale(20);
+								eventitem->State = 0;
 
-							// Selection box clicked
-							if (selectionleft > -1 && x >= selectionleft && x <= selectionleft + Scale(12)) {
-								
-								// Clear any other selected items if _SingleSelect is true
-								if (_SingleSelect)
-									clear_selected();
-								
-								// Set state (inverse of previous state in multi-select mode or always on in single-select mode)
-								eventitem->Selected = !eventitem->Selected | _SingleSelect;								
-								
-								info.EventID = LV_EVENT_SELECTED_CHANGED;
-								info.Item = eventitem;
-							}
-						// Expansion triangle clicked
-						else if (expansionleft > -1 && x >= expansionleft && x <= expansionleft + Scale(8)) {
-								if (eventitem->State == 0)
-									eventitem->State = 1;
-								else
-									eventitem->State = 0;
-								
-								recalc_firstvisible();
-								info.EventID = LV_EVENT_STATE_CHANGED;
-								info.Item = eventitem;
-							}
+							recalc_firstvisible();
+							info.EventID = LV_EVENT_STATE_CHANGED;
+							info.Item = eventitem;
 						}
 					}
+				}
 
 					// Determine operation depending on mouse position
 					switch (mouse_pos(x, y)) {

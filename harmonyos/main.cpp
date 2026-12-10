@@ -229,6 +229,9 @@ Wm_OHOS::Wm_OHOS()
 	twistLastAngle = 0.0f;
 	rotateDrag = false;
 	panDrag = false;
+	mouseHeld = false;
+	lastMouseX = lastMouseY = 0.0f;
+	mouseBtnMs = 0;
 
 	dragAnchorX = dragLastX = 0.0f;
 	dragAnchorY = dragLastY = 0.0f;
@@ -642,7 +645,6 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 				// missed DOWN would have initialized
 				tapStartX = touchEvent.x;
 				tapStartY = touchEvent.y;
-				clock_gettime(CLOCK_MONOTONIC, &tapStartTime);
 				twoFinger = false;
 				rotateDrag = false;
 			}
@@ -659,6 +661,18 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 		// the whole gesture, not only the reported finger
 		touches.clear();
 	}
+
+	// A touchpad tap on a HarmonyOS PC is delivered BOTH as a
+	// synthesized touch sequence AND as a mouse press/release pair at
+	// the same position. Feeding both into the engine would toggle a
+	// list entry twice (no visible change), so while a mouse button is
+	// held — or was released a moment ago — near the touch position,
+	// the touch events are duplicates of the mouse events: the finger
+	// tracking above is kept, but every gesture and click below is
+	// skipped and the mouse path drives the interaction alone.
+	if((mouseHeld || stampMs - mouseBtnMs < 150) &&
+	   fabsf(touchEvent.x - lastMouseX) + fabsf(touchEvent.y - lastMouseY) < 80.0f)
+		return;
 
 	// Count the pressed fingers and locate the first two of them
 	// (single finger position / two finger pair). The tracked fingers
@@ -744,7 +758,6 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 			// First finger landed: a tap or a single finger drag (rotate)
 			tapStartX = touchEvent.x;
 			tapStartY = touchEvent.y;
-			clock_gettime(CLOCK_MONOTONIC, &tapStartTime);
 			twoFinger = false;
 			rotateDrag = false;
 		}
@@ -904,15 +917,14 @@ void Wm_OHOS::onTouchEvent(const GDS3D_TouchEvent &touchEvent)
 			}
 			else if(!twoFinger && touchEvent.type == GDS3D_TOUCH_UP)
 			{
-				// Finger released: send a click when this was a tap (short and without much movement)
-				struct timespec now;
-				clock_gettime(CLOCK_MONOTONIC, &now);
-				float duration = (float) ( now.tv_sec - tapStartTime.tv_sec ) +
-					(float) ( now.tv_nsec - tapStartTime.tv_nsec ) / 1e9;
+				// Finger released: send a click when this was a tap (a press
+				// without much movement — a deliberate press and hold that
+				// stays in place is also a tap, the duration must not turn it
+				// into a dead gesture)
 				float dx = touchEvent.x - tapStartX;
 				float dy = touchEvent.y - tapStartY;
 
-				if(duration < 0.3f && dx*dx + dy*dy < 400.0f)
+				if(dx*dx + dy*dy < 400.0f)
 				{
 					event( EVENT_BUTTON_DOWN, 0, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
 					event( EVENT_BUTTON_UP, 0, (int)touchEvent.x, (int)touchEvent.y, false, false, false );
@@ -997,6 +1009,10 @@ void Wm_OHOS::onMouseEvent(const GDS3D_MouseEvent &mouseEvent)
 	switch(mouseEvent.action)
 	{
 	case GDS3D_MOUSE_PRESS:
+		mouseHeld = true;
+		lastMouseX = mouseEvent.x;
+		lastMouseY = mouseEvent.y;
+		mouseBtnMs = gds3d_monotonic_ms();
 		if(button >= 0)
 			event( EVENT_BUTTON_DOWN, button, (int)mouseEvent.x, (int)mouseEvent.y, false, false, false );
 		// In captured mouse mode (M key) the engine keeps its anchor at the
@@ -1006,6 +1022,10 @@ void Wm_OHOS::onMouseEvent(const GDS3D_MouseEvent &mouseEvent)
 		break;
 
 	case GDS3D_MOUSE_RELEASE:
+		mouseHeld = false;
+		lastMouseX = mouseEvent.x;
+		lastMouseY = mouseEvent.y;
+		mouseBtnMs = gds3d_monotonic_ms();
 		if(button >= 0)
 			event( EVENT_BUTTON_UP, button, (int)mouseEvent.x, (int)mouseEvent.y, false, false, false );
 		if(!hidden_mouse)
@@ -1013,6 +1033,8 @@ void Wm_OHOS::onMouseEvent(const GDS3D_MouseEvent &mouseEvent)
 		break;
 
 	case GDS3D_MOUSE_MOVE:
+		lastMouseX = mouseEvent.x;
+		lastMouseY = mouseEvent.y;
 		if(button == 0 || button == 1)
 		{
 			// Drag with a pressed button: convert the absolute position to

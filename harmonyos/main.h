@@ -59,7 +59,6 @@ private:
 	};
 	map<int, touch_point> touches;	// Currently pressed fingers by finger id (tracked from the event stream, isPressed is not reliable)
 	float tapStartX, tapStartY;	// Single finger tap detection
-	struct timespec tapStartTime;
 	bool twoFinger;			// Multi touch gesture (pan/zoom/twist) seen, until the last finger goes up
 	float twoFingerStartX, twoFingerStartY;	// Midpoint where the two finger gesture started
 	bool zoomEngaged;		// Pinch zoom engaged (clear finger distance change seen)
@@ -70,6 +69,9 @@ private:
 	bool panDrag;			// Two finger pan engaged (button down 6 sent)
 	float pinchStartDistance;	// Finger distance when the two finger gesture started
 	int pinchZoomLevel;		// Pinch zoom steps applied so far in this gesture
+	bool mouseHeld;			// A mouse button is currently pressed (a touchpad tap synthesizes a mouse press/release pair)
+	float lastMouseX, lastMouseY;	// Position of the last mouse event
+	uint64_t mouseBtnMs;		// Monotonic time of the last mouse button press/release
 
 	void startPan(float x, float y);
 

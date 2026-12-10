@@ -188,6 +188,13 @@ static void DispatchMouseEventCB(OH_NativeXComponent *component, void *window)
 	if(OH_NativeXComponent_GetMouseEvent(component, window, &sdkEvent) != OH_NATIVEXCOMPONENT_RESULT_SUCCESS)
 		return;
 
+	// Log every non move event (a moving mouse floods the log otherwise)
+	if(sdkEvent.action != OH_NATIVEXCOMPONENT_MOUSE_MOVE)
+	{
+		GDS3D_LOGI("Mouse event: action=%{public}d button=%{public}d x=%{public}f y=%{public}f",
+			(int)sdkEvent.action, (int)sdkEvent.button, sdkEvent.x, sdkEvent.y);
+	}
+
 	// Track the mouse position for the wheel events (axis events do not
 	// report a position)
 	g_mouseX = sdkEvent.x;
