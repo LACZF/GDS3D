@@ -132,6 +132,23 @@ void set_screenshot_base(const char *base);
 // saved on HarmonyOS (photo gallery integration)
 void set_screenshot_callback(void (*callback)(const char *path));
 
+// Set the callback invoked with the absolute path of every GMSH .geo
+// file written by the F key export on HarmonyOS
+void set_geo_export_callback(void (*callback)(const char *path));
+
+#ifdef __OHOS__
+// Run the GMSH .geo export of the object on a background thread (flat:
+// the whole top cell, otherwise the highlighted render object only);
+// reports the written file through the geo export callback. Only one
+// export runs at a time, a second request is ignored
+void async_geo_export(class GDSObject_ogl *object, bool flat);
+
+// Wait for a running background geo export to finish (viewer
+// shutdown): the export reads the object tree shared with the render
+// thread
+void wait_geo_export_done(void);
+#endif
+
 #endif // __GDSPARSE_OGL_H__
 
 

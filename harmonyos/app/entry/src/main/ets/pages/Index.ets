@@ -183,6 +183,16 @@ struct Index {
     this.restartViewer();
   }
 
+  // Synthesize a full key press (down + up) for the native viewer:
+  // lets the file menu trigger the keyboard shortcuts on devices
+  // without a keyboard. The key codes are documented in the libgds3d
+  // type declaration (F8 = 2097, P = 2032, L = 2028, E = 2021,
+  // F = 2022, K = 2027, H = 2024, T = 2036).
+  private sendKey(keycode: number): void {
+    gds3d.key(0, keycode);
+    gds3d.key(1, keycode);
+  }
+
   // Startup question: open the bundled example or pick files
   private showStartupDialog(): void {
     this.getUIContext().showAlertDialog({
@@ -239,12 +249,57 @@ struct Index {
     }
   }
 
-  // Register the screenshot listener: the native engine reports the
-  // sandbox path of every F8 capture so it can be copied to the gallery
+  // GMSH .geo export progress reported by the native engine, -1 when
+  // no export is running (drives the progress overlay)
+  @State exportProgress: number = -1;
+
+  // Register the screenshot and geo export listeners: the native engine
+  // reports the sandbox path of every F8 capture (copied to the gallery)
+  // and of every F key GMSH export (saved through the document picker).
+  // The export progress drives an overlay: the export of a large layout
+  // takes a while and without feedback pressing F looks broken.
   aboutToAppear(): void {
     gds3d.onScreenshot((path: string) => {
       this.saveToGallery(path);
     });
+    gds3d.onExport((path: string) => {
+      this.exportProgress = -1;
+      this.saveGeoFile(path);
+    });
+    gds3d.onExportProgress((percent: number) => {
+      this.exportProgress = percent;
+    });
+  }
+
+  // Ask the user where to save an exported GMSH .geo file: the
+  // document save picker pops the system save dialog (no permission is
+  // needed in module.json5) and the file content is copied into the
+  // returned URI
+  private async saveGeoFile(path: string): Promise<void> {
+    const name: string = path.substring(path.lastIndexOf('/') + 1);
+    try {
+      const context = this.getUIContext().getHostContext();
+      if (!context) {
+        return;
+      }
+      const savePicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
+      const uris: Array<string> = await savePicker.save({
+        newFileNames: [name]
+      } as picker.DocumentSaveOptions);
+      if (uris.length === 0) {
+        // The user cancelled the save; the file stays in the sandbox
+        return;
+      }
+      const src = fs.openSync(path, fs.OpenMode.READ_ONLY);
+      const dst = fs.openSync(uris[0], fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE);
+      fs.copyFileSync(src.fd, dst.fd);
+      fs.closeSync(src);
+      fs.closeSync(dst);
+      this.showToast('已导出 GEO 文件');
+    } catch (error) {
+      console.error(`saveGeoFile failed: ${JSON.stringify(error)}`);
+      this.showToast('导出 GEO 文件失败，文件保留在应用目录');
+    }
   }
 
   // Ask the user to save a screenshot into the system photo gallery:
@@ -392,6 +447,54 @@ struct Index {
             }
           },
           {
+            value: '截图（F8）',
+            action: () => {
+              this.sendKey(2097);
+            }
+          },
+          {
+            value: '导出 GEO（F）',
+            action: () => {
+              this.sendKey(2022);
+            }
+          },
+          {
+            value: '选择顶层单元（T）',
+            action: () => {
+              this.sendKey(2036);
+            }
+          },
+          {
+            value: '爆炸视图（E）',
+            action: () => {
+              this.sendKey(2021);
+            }
+          },
+          {
+            value: '高亮追踪（H）',
+            action: () => {
+              this.sendKey(2024);
+            }
+          },
+          {
+            value: '测量标尺（K）',
+            action: () => {
+              this.sendKey(2027);
+            }
+          },
+          {
+            value: '图例（L）',
+            action: () => {
+              this.sendKey(2028);
+            }
+          },
+          {
+            value: '性能监控（P）',
+            action: () => {
+              this.sendKey(2032);
+            }
+          },
+          {
             value: '帮助',
             action: () => {
               gds3d.help();
@@ -456,6 +559,37 @@ struct Index {
           })
       }
       .margin({ top: 68, right: 12 })
+
+      // F key GMSH export progress overlay: the export of a large
+      // layout runs for a while, show the progress so pressing F does
+      // not look like nothing happens. The full size wrapper centers
+      // the box at the bottom; HitTestMode.None lets every touch pass
+      // through to the 3D view below.
+      if (this.exportProgress >= 0 && this.exportProgress < 100) {
+        Column() {
+          Column({ space: 10 }) {
+            Text('正在导出 GEO 文件…')
+              .fontSize(15)
+              .fontColor(Color.White)
+            Progress({ value: this.exportProgress, total: 100, type: ProgressType.Linear })
+              .width(260)
+              .color(Color.White)
+            Text(`${this.exportProgress}%`)
+              .fontSize(13)
+              .fontColor(Color.White)
+          }
+          .padding(16)
+          .borderRadius(12)
+          .backgroundColor('#B3000000')
+          .alignItems(HorizontalAlign.Center)
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(FlexAlign.End)
+        .alignItems(HorizontalAlign.Center)
+        .padding({ bottom: 56 })
+        .hitTestBehavior(HitTestMode.None)
+      }
     }
     .width('100%')
     .height('100%')

@@ -20,6 +20,11 @@
 
 using namespace voro;
 
+// Export progress reporting (defined in gdsoglviewer/outputStream.cpp):
+// the Voronoi phase is the longest part of the GMSH .geo export, report
+// it so the platform UI (HarmonyOS progress overlay) keeps moving
+extern void report_geo_progress(int percent);
+
 /*********class clip*********/
 
 clip::clip(){
@@ -131,6 +136,14 @@ void clip::execute(vector<GDSGroup*> FullGDSItems){
 	z_div = layer_cnt+1;
 
 			execute(vertices, MeshPoints, z_div, Cur_Layer);
+
+			// Voronoi phase of the .geo export: report as percent 50
+			// to 80 (monotonic, the parallel layers finish out of order)
+#pragma omp critical
+			{
+				if(cur_GDS->layer_list.size() > 0)
+					report_geo_progress(50 + (int)(30 * (j + 1) / (long long)cur_GDS->layer_list.size()));
+			}
 		}
 		v_printf(0, "\r                                                               \r");
 	}

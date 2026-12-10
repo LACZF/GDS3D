@@ -63,6 +63,7 @@ ListView::ListView() {
 	_DragX = -1;
 	_DragY = -1;
 	_MouseDragOperation = LV_OP_NONE;
+	_uiScale = 1.0f;
 }
 
 ListView::~ListView() {
@@ -78,9 +79,12 @@ void ListView::Draw() {
 		int capacity;
 		int xpos, ypos;
 		int i;
+		// Scrollbar edges (16 and 2 pixels from the right window edge, scaled)
+		int sbx = _X + _Width - Scale(16);
+		int sbx2 = _X + _Width - Scale(2);
 		
 		// Calculate how many items fit in the list, using 20 pixels per item and subtracting 35 for the title and margins
-		capacity = (_Height - 35) / 20;
+		capacity = (_Height - Scale(35)) / Scale(20);
 
 		glDisable(GL_LINE_SMOOTH);
 		glDisable(GL_LIGHTING);
@@ -95,115 +99,115 @@ void ListView::Draw() {
 		gl_square(_X, _Y, _X + _Width, _Y + _Height, false);
 
 		glBegin(GL_LINES);
-		glVertex2i(_X, _Y + _Height - 28);
-		glVertex2i(_X + _Width, _Y + _Height - 28);
+		glVertex2i(_X, _Y + _Height - Scale(28));
+		glVertex2i(_X + _Width, _Y + _Height - Scale(28));
 		glEnd();
 		
 		// Scrollbar
 		glColor4f(0.25f, 0.25f, 0.25f, 1.0f);
-		gl_square(_X + _Width - 16, _Y + _Height - 30, _X + _Width - 2, _Y + _Height - 44, true);
-		gl_square(_X + _Width - 16, _Y + 16, _X + _Width - 2, _Y + 2, true);
+		gl_square(sbx, _Y + _Height - Scale(30), sbx2, _Y + _Height - Scale(44), true);
+		gl_square(sbx, _Y + Scale(16), sbx2, _Y + Scale(2), true);
 
 		glColor4f(0.35f, 0.35f, 0.35f, 1.0f);
-		gl_square(_X + _Width - 16, _Y + _Height - 45, _X + _Width - 2, _Y + 17, true);
+		gl_square(sbx, _Y + _Height - Scale(45), sbx2, _Y + Scale(17), true);
 
 		// Arrows
 		glColor4f(0.05f, 0.05f, 0.05f, 1.0f);
 		glBegin(GL_TRIANGLES);
-		glVertex2i(_X + _Width - 13, _Y + _Height - 41);
-		glVertex2i(_X + _Width - 5, _Y + _Height - 41);
-		glVertex2i(_X + _Width - 9, _Y + _Height - 33);
+		glVertex2i(sbx + Scale(3), _Y + _Height - Scale(41));
+		glVertex2i(sbx2 - Scale(3), _Y + _Height - Scale(41));
+		glVertex2i(sbx + Scale(7), _Y + _Height - Scale(33));
 		glEnd();  
 
 		glBegin(GL_TRIANGLES);
-		glVertex2i(_X + _Width - 13, _Y + 13);
-		glVertex2i(_X + _Width - 5, _Y + 13);
-		glVertex2i(_X + _Width - 9, _Y + 5);
+		glVertex2i(sbx + Scale(3), _Y + Scale(13));
+		glVertex2i(sbx2 - Scale(3), _Y + Scale(13));
+		glVertex2i(sbx + Scale(7), _Y + Scale(5));
 		glEnd();  
 
 		// Scrollbar slider
 		if (!_RootNode->Children.empty() && _FirstVisible) {
 			visibleitems = count_visible(_RootNode->Children[0]);
-			slidertop = int(_Y + _Height - 45 - (float(visibleitems - count_visible(_FirstVisible)) / float(visibleitems)) * (_Height - 62));
-			sliderheight = int((float(capacity) / float(visibleitems)) * (_Height - 62));
+			slidertop = int(_Y + _Height - Scale(45) - (float(visibleitems - count_visible(_FirstVisible)) / float(visibleitems)) * (_Height - Scale(62)));
+			sliderheight = int((float(capacity) / float(visibleitems)) * (_Height - Scale(62)));
 		}
 		else {
-			slidertop = _Y + _Height - 45;
-			sliderheight = _Height - 62;
+			slidertop = _Y + _Height - Scale(45);
+			sliderheight = _Height - Scale(62);
 		}
 
-		if (sliderheight > _Height - 62)
-			sliderheight = _Height - 62;
+		if (sliderheight > _Height - Scale(62))
+			sliderheight = _Height - Scale(62);
 
 		if (sliderheight < 4)
 			sliderheight = 4;
 
-		if (slidertop - sliderheight < _Y + 17) 
-			slidertop = _Y + 17 + sliderheight;
+		if (slidertop - sliderheight < _Y + Scale(17)) 
+			slidertop = _Y + Scale(17) + sliderheight;
 
 		glColor4f(0.25f, 0.25f, 0.25f, 1.0f);
-		gl_square(_X + _Width - 16, slidertop, _X + _Width - 2, slidertop - sliderheight, true);
+		gl_square(sbx, slidertop, sbx2, slidertop - sliderheight, true);
 
 		// Title
-		gl_text(_X + 10, _Y + _Height - 20, 1.0f, 1.0f, 1.0f, _Title, _Width - 20);
+		gl_text(_X + Scale(10), _Y + _Height - Scale(20), 1.0f, 1.0f, 1.0f, _Title, _Width - Scale(20));
 		
 		// Populate list
 		if (item) {
-			ypos = 	_Y + _Height - 35;
+			ypos = 	_Y + _Height - Scale(35);
 
 			for (i = 0; i < capacity; i++) {
-				xpos = _X + 10 + LV_INDENT * item->Level;
+				xpos = _X + Scale(10) + Scale(LV_INDENT * item->Level);
 
 				// Draw color boxes
 				if (_ColorBox) {
 					glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-					gl_square(xpos, ypos, xpos + 12, ypos - 12, false);
+					gl_square(xpos, ypos, xpos + Scale(12), ypos - Scale(12), false);
 					glColor4f(GLfloat(item->Red), GLfloat(item->Green), GLfloat(item->Blue), 1.0f);
-					gl_square(xpos + 1, ypos - 1, xpos + 11, ypos - 11, true);
-					xpos += 20;
+					gl_square(xpos + Scale(1), ypos - Scale(1), xpos + Scale(11), ypos - Scale(11), true);
+					xpos += Scale(20);
 				}
 
 				// Draw selection boxes
 				if (_SelectionBox) {
 					glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-					gl_square(xpos, ypos, xpos + 12, ypos - 12, false);
+					gl_square(xpos, ypos, xpos + Scale(12), ypos - Scale(12), false);
 
 					// Cross out selection box if item state is true
 					if (item->Selected) {
 						glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 
 						glBegin(GL_LINES);
-						glVertex2i(xpos + 1, ypos - 1);
-						glVertex2i(xpos + 11, ypos - 11);
+						glVertex2i(xpos + Scale(1), ypos - Scale(1));
+						glVertex2i(xpos + Scale(11), ypos - Scale(11));
 
-						glVertex2i(xpos + 1, ypos - 11);
-						glVertex2i(xpos + 11, ypos - 1);
+						glVertex2i(xpos + Scale(1), ypos - Scale(11));
+						glVertex2i(xpos + Scale(11), ypos - Scale(1));
 						glEnd();
 					}
 
-					xpos += 20;
+					xpos += Scale(20);
 				}
 
 				// Display item text
 				switch (item->State) {
 					case 0:
-						gl_triangle(xpos, ypos - 2, xpos + 8, ypos - 6, xpos, ypos - 10);
-						xpos += 12;
+						gl_triangle(xpos, ypos - Scale(2), xpos + Scale(8), ypos - Scale(6), xpos, ypos - Scale(10));
+						xpos += Scale(12);
 						break;
 					case 1:
-						gl_triangle(xpos, ypos - 2, xpos + 8, ypos - 2, xpos + 4, ypos - 10);
-						xpos += 12;
+						gl_triangle(xpos, ypos - Scale(2), xpos + Scale(8), ypos - Scale(2), xpos + Scale(4), ypos - Scale(10));
+						xpos += Scale(12);
 						break;
 					default:
 						break;
 				}
 
 				if (item->Text.length() > 0)
-					gl_text(xpos, ypos - 12, 1.0f, 1.0f, 1.0f,  item->Text, _X + _Width - xpos - 25);
+					gl_text(xpos, ypos - Scale(12), 1.0f, 1.0f, 1.0f,  item->Text, _X + _Width - xpos - Scale(25));
 
 				// Find next visible item
 				item = find_visible(item, 1);
-				ypos -= 20;
+				ypos -= Scale(20);
 
 				if (!item)
 					break;
@@ -243,6 +247,22 @@ void ListView::SetSize(int Width, int Height) {
 void ListView::SetScreenSize(int Width, int Height) {
 	_ScreenWidth = Width;
 	_ScreenHeight = Height;
+}
+
+void ListView::SetUIScale(float scale) {
+	_uiScale = scale;
+}
+
+float ListView::GetUIScale() {
+	return _uiScale;
+}
+
+int ListView::Scale(int px) {
+	return (int) (px * _uiScale + 0.5f);
+}
+
+int ListView::CountVisible() {
+	return count_visible(_RootNode);
 }
 
 
@@ -312,7 +332,7 @@ bool ListView::Event(int event, int data, int x, int y, bool shift, bool control
 	
 	if (_Visible) {
 		// Calculate how many items fit in the list, using 20 pixels per item and subtracting 35 for the title and margins
-		capacity = (_Height - 35) / 20;
+		capacity = (_Height - Scale(35)) / Scale(20);
 		
 		if (!_RootNode->Children.empty())
 			visibleitems = count_visible(_RootNode->Children[0]);
@@ -328,7 +348,7 @@ bool ListView::Event(int event, int data, int x, int y, bool shift, bool control
 			switch (_MouseDragOperation) {
 			case LV_OP_SCROLLBAR:
 				// Set first visible item such that the slider will end up centered around the cursor location
-				firstvisibleindex = int(float(visibleitems * (_Y + _Height - 45 - y)) / float(_Height - 62) - (float(capacity) / 2));
+				firstvisibleindex = int(float(visibleitems * (_Y + _Height - Scale(45) - y)) / float(_Height - Scale(62)) - (float(capacity) / 2));
 				if (firstvisibleindex > visibleitems - capacity) firstvisibleindex = visibleitems - capacity;
 				if (firstvisibleindex < 0) firstvisibleindex = 0;
 				_FirstVisible = find_visible(_RootNode->Children[0], firstvisibleindex);
@@ -439,24 +459,24 @@ bool ListView::Event(int event, int data, int x, int y, bool shift, bool control
 				case 0: // Button down
 
 					// Find index of clicked item
-					if ((_Y + _Height - 35 - y) % 20 >= 0 && (_Y + _Height - 35 - y) % 20 <= 12) {
-						listindex = (_Y + _Height - 35 - y) / 20;
+					if ((_Y + _Height - Scale(35) - y) % Scale(20) >= 0 && (_Y + _Height - Scale(35) - y) % Scale(20) <= Scale(12)) {
+						listindex = (_Y + _Height - Scale(35) - y) / Scale(20);
 						eventitem = find_visible(_FirstVisible, listindex);
 
 						if (eventitem) {
 							// Find left coordinates of selection box and expansion arrow
 							if (_SelectionBox)
-								selectionleft = _X + 10 + LV_INDENT * eventitem->Level + (int(_ColorBox)) * 20;
+								selectionleft = _X + Scale(10) + Scale(LV_INDENT * eventitem->Level) + (int(_ColorBox)) * Scale(20);
 							else
 								selectionleft = -1;
 
 							if (eventitem->State == -1)
 								expansionleft = -1;
 							else
-								expansionleft = _X + 10 + LV_INDENT * eventitem->Level + (int(_ColorBox + _SelectionBox)) * 20;
+								expansionleft = _X + Scale(10) + Scale(LV_INDENT * eventitem->Level) + (int(_ColorBox + _SelectionBox)) * Scale(20);
 
 							// Selection box clicked
-							if (selectionleft > -1 && x >= selectionleft && x <= selectionleft + 12) {
+							if (selectionleft > -1 && x >= selectionleft && x <= selectionleft + Scale(12)) {
 								
 								// Clear any other selected items if _SingleSelect is true
 								if (_SingleSelect)
@@ -468,8 +488,8 @@ bool ListView::Event(int event, int data, int x, int y, bool shift, bool control
 								info.EventID = LV_EVENT_SELECTED_CHANGED;
 								info.Item = eventitem;
 							}
-							// Expansion triangle clicked
-							else if (expansionleft > -1 && x >= expansionleft && x <= expansionleft + 8) {
+						// Expansion triangle clicked
+						else if (expansionleft > -1 && x >= expansionleft && x <= expansionleft + Scale(8)) {
 								if (eventitem->State == 0)
 									eventitem->State = 1;
 								else
@@ -494,7 +514,7 @@ bool ListView::Event(int event, int data, int x, int y, bool shift, bool control
 						break;
 					case LV_POS_SCROLLBAR:
 						// Set first visible item such that the slider will end up centered around the click location
-						firstvisibleindex = int(float(visibleitems * (_Y + _Height - 45 - y)) / float(_Height - 62) - (float(capacity) / 2));
+						firstvisibleindex = int(float(visibleitems * (_Y + _Height - Scale(45) - y)) / float(_Height - Scale(62)) - (float(capacity) / 2));
 						if (firstvisibleindex > visibleitems - capacity) firstvisibleindex = visibleitems - capacity;
 						if (firstvisibleindex < 0) firstvisibleindex = 0;
 						_FirstVisible = find_visible(_RootNode->Children[0], firstvisibleindex);
@@ -929,7 +949,7 @@ bool ListView::is_visible(struct ListItem *item) {
 
 // Sets the first visible item to the next item that is actually displayed in the list (i.e. scrolls down)
 void ListView::inc_firstvisible() {
-	int capacity = (_Height - 35) / 20;
+	int capacity = (_Height - Scale(35)) / Scale(20);
 
 	// Break if _FirstVisible does not exist or list fits all items
 	if (!_FirstVisible)
@@ -960,7 +980,7 @@ void ListView::recalc_firstvisible() {
 	int total_visible;
 	int first_visible_index;
 
-	capacity = (_Height - 35) / 20;
+	capacity = (_Height - Scale(35)) / Scale(20);
 
 	// Break if list is empty
 	if (_RootNode->Children.empty()) {
@@ -1031,17 +1051,19 @@ void ListView::gl_triangle(GLint x1, GLint y1, GLint x2, GLint y2, GLint x3, GLi
 void ListView::gl_text(GLint x, GLint y, GLfloat red, GLfloat green, GLfloat blue, string text, int maxwidth) {
 	string str = text;
 	int length = str.length();
+	// Character advance of this window's scaled font
+	int advance = Scale(GDS3D_FONT_ADVANCE);
 	
 	// Shorten text if it is too wide
-	if (maxwidth > 0 && length > (maxwidth / GDS3D_FONT_ADVANCE)) {
-		if (maxwidth / GDS3D_FONT_ADVANCE > 4)
-			str = str.substr(0, maxwidth / GDS3D_FONT_ADVANCE - 3).append(3, '.');
+	if (maxwidth > 0 && length > (maxwidth / advance)) {
+		if (maxwidth / advance > 4)
+			str = str.substr(0, maxwidth / advance - 3).append(3, '.');
 		else
 			str = str.substr(0, 1).append(3, '.');
 	}
 
-	// Print the text
-	wm->render_text(x, y, str.c_str(), VECTOR4D(red, green, blue, 1.0f));	
+	// Print the text (scaled by this window's UI scale)
+	wm->render_text(x, y, str.c_str(), VECTOR4D(red, green, blue, 1.0f), _uiScale);	
 }
 
 void ListView::resize_top(int Y) {
@@ -1109,11 +1131,14 @@ void ListView::resize_right(int X) {
 }
 
 int ListView::mouse_pos(int X, int Y) {
-	if (X >= _X + _Width - 16 && X <= _X + _Width - 2 && Y >= _Y + _Height - 44 && Y <= _Y + _Height - 30)
+	int sbx = _X + _Width - Scale(16);
+	int sbx2 = _X + _Width - Scale(2);
+
+	if (X >= sbx && X <= sbx2 && Y >= _Y + _Height - Scale(44) && Y <= _Y + _Height - Scale(30))
 		return LV_POS_UP;
-	else if (X >= _X + _Width - 16 && X <= _X + _Width - 2 && Y >= _Y + 2 && Y <= _Y + 16)
+	else if (X >= sbx && X <= sbx2 && Y >= _Y + Scale(2) && Y <= _Y + Scale(16))
 		return LV_POS_DOWN;
-	else if (X >= _X + _Width - 16 && X <= _X + _Width - 2 && Y >= _Y + 17 && Y <= _Y + _Height - 45)
+	else if (X >= sbx && X <= sbx2 && Y >= _Y + Scale(17) && Y <= _Y + _Height - Scale(45))
 		return LV_POS_SCROLLBAR;
 	else if (Y >= _Y + _Height && Y <= _Y + _Height + 5 && X >= _X - 5 && X <= _X) 
 		return LV_POS_RESIZE_TOPLEFT;
@@ -1132,7 +1157,7 @@ int ListView::mouse_pos(int X, int Y) {
 	else if (X >= _X + _Width && X <= _X + _Width + 5)
 		return LV_POS_RESIZE_RIGHT;
 	//else if (Y > _Top - 28)
-	else if (Y > _Y + _Height - 28 && Y < _Y + _Height && X > _X && X < _X + _Width) // Please fix this in a good way..
+	else if (Y > _Y + _Height - Scale(28) && Y < _Y + _Height && X > _X && X < _X + _Width) // Please fix this in a good way..
 		return LV_POS_MOVE;
 	else
 		return LV_POS_NONE;

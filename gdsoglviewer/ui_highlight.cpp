@@ -308,11 +308,13 @@ UIHighlight::Event(int event, int data, int xpos, int ypos , bool shift, bool co
 			}
 			return true;
 		case KEY_F:
-#ifndef __OHOS__
-			// Heavy synchronous geo export: disabled on HarmonyOS, it would
-			// freeze the application (see gdsparse_ogl.cpp KEY_F)
 			if (!render_object || state == 0)
 				return true;
+#ifdef __OHOS__
+			// Heavy synchronous geo export: run it on a background
+			// thread (see gdsparse_ogl.cpp KEY_F)
+			async_geo_export(render_object, false);
+#else
 			if (render_object) {
 				Output Render2Geo;
 				Render2Geo.SaveToGEO(render_object);

@@ -34,8 +34,13 @@ WinLegend::WinLegend()
 
 	SetTitle("Legend");
 	SetScreenSize(wm->screenWidth, wm->screenHeight);
-	int legendWidth = 12 * GDS3D_FONT_ADVANCE + 55;
-	int legendHeight = 40 * GDS3D_FONT_ADVANCE;
+#ifdef __OHOS__
+	// The 8x8 bitmap overlay font is small on high resolution screens:
+	// draw this window (text included) 1.5x the default size
+	SetUIScale(1.5f);
+#endif
+	int legendWidth = Scale(12 * GDS3D_FONT_ADVANCE + 55);
+	int legendHeight = Scale(40 * GDS3D_FONT_ADVANCE);
 	SetPos(20, wm->screenHeight - legendHeight - 50);
 	SetSize(legendWidth, legendHeight);
 	SetColorBox(true);

@@ -48,10 +48,28 @@ export const centerView: () => void;
 export const resetView: () => void;
 
 /**
- * Show / hide the in-app help window (the keymap overlay, same as
- * the F1 key).
+ * Show / hide the in-app help window (the keymap overlay, same as the
+ * F1 key).
  */
 export const help: () => void;
+
+/**
+ * Synthesize a keyboard event for the viewer, same path as the native
+ * XComponent key callback: lets the file menu trigger the keyboard
+ * shortcuts on devices without a keyboard. Send a key down (0) then a
+ * key up (1) for a full key press.
+ *
+ * Key codes of the viewer shortcuts:
+ *   2097 F8  screenshot            2032 P   performance monitor
+ *   2028 L   legend                2021 E   exploded view
+ *   2022 F   GMSH .geo export      2027 K   ruler
+ *   2024 H   highlight tracing     2036 T   top cell selection
+ *   2070 Esc exit UI modes
+ *
+ * @param action 0 = key down, 1 = key up
+ * @param keycode HarmonyOS key code of the key
+ */
+export const key: (action: number, keycode: number) => void;
 
 /**
  * Register a listener called with the sandbox path of every screenshot
@@ -61,3 +79,23 @@ export const help: () => void;
  * @param callback called with the absolute path of the saved image
  */
 export const onScreenshot: (callback: (path: string) => void) => void;
+
+/**
+ * Register a listener called with the sandbox path of every GMSH .geo
+ * file exported by the viewer (F key), so the UI can save it through
+ * the document save picker.
+ *
+ * @param callback called with the absolute path of the exported file
+ */
+export const onExport: (callback: (path: string) => void) => void;
+
+/**
+ * Register a listener called with the export progress in percent
+ * (0-100) while the viewer writes a GMSH .geo file (F key), so the
+ * UI can show a progress indication. The export of a large layout
+ * takes a while: without the progress feedback pressing F looks
+ * like nothing happens.
+ *
+ * @param callback called with the progress percent (0-100)
+ */
+export const onExportProgress: (callback: (percent: number) => void) => void;

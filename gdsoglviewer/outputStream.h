@@ -147,6 +147,29 @@ public:
 	vector<GeoPolygon*> GetContactPolyItems(GeoPolygon * poly, vector<GeoPolygon*> PolygonItems, bool Top);
 };
 
+// Directory the GMSH .geo exports are written to ("Gmsh_OutPut" next
+// to the working directory by default); the platform code points it at
+// a writable directory (on HarmonyOS the application sandbox)
+void set_geo_export_dir(const char *dir);
+
+// Absolute path of the .geo file an export of the object (flat or the
+// highlighted render object only) writes, used to check whether the
+// export produced a file
+string geo_export_path(GDSObject_ogl *object, bool flat);
+
+// Callback invoked (from the export thread) with the export progress in
+// percent; lets the platform show a progress indication for the heavy
+// synchronous export (no callback on the desktop builds)
+void set_geo_progress_callback(void (*callback)(int percent));
+
+// Reset the progress state before a new export run (call from the same
+// thread that starts the export)
+void reset_geo_progress(void);
+
+// Report the export progress (0-100); only forwards increasing values
+// to the callback registered with set_geo_progress_callback
+void report_geo_progress(int percent);
+
 #endif
 
 

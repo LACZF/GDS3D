@@ -104,6 +104,7 @@ public:
 	float timer( htime *t, int reset );
 	htime* new_timer();
 	void render_text(int x, int y, const char * text, VECTOR4D color);
+	void render_text(int x, int y, const char * text, VECTOR4D color, float scale);
 	bool query_update(FILE *f);
 
 	// HarmonyOS entry points, driven by the XComponent adapter through gds3d_bridge.h

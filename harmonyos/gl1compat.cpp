@@ -1164,7 +1164,7 @@ static void gl1c_initText(void)
     glBindTexture(GL_TEXTURE_2D, (GLuint) saveTex);
 }
 
-void gl1c_renderText(GLint x, GLint y, const char *text, const GLfloat color[4])
+void gl1c_renderText(GLint x, GLint y, const char *text, const GLfloat color[4], float scale)
 {
     if (!text || !text[0] || !color)
         return;
@@ -1173,11 +1173,17 @@ void gl1c_renderText(GLint x, GLint y, const char *text, const GLfloat color[4])
     if (!gl1c_text.prog)
         return;
 
+    // Scaled glyph metrics: the base metrics are GL1C_FONT_ADVANCE wide
+    // and GL1C_FONT_ASCENT + GL1C_FONT_DESCENT tall, multiplied by the
+    // per-call "scale" (1.0f = default size)
+    GLfloat advance = (GLfloat) GL1C_FONT_ADVANCE * scale;
+    GLfloat ascent = (GLfloat) GL1C_FONT_ASCENT * scale;
+    GLfloat descent = (GLfloat) GL1C_FONT_DESCENT * scale;
+
     // Build the glyph quads in the current (y-up 2D ortho) coordinate
-    // space: glyph i occupies x + i*GL1C_FONT_ADVANCE .. x + (i+1)*
-    // GL1C_FONT_ADVANCE horizontally and y - GL1C_FONT_DESCENT ..
-    // y + GL1C_FONT_ASCENT vertically. The whole 8x8 atlas cell is
-    // stretched to the scaled glyph size.
+    // space: glyph i occupies x + i*advance .. x + (i+1)*advance
+    // horizontally and y - descent .. y + ascent vertically. The whole
+    // 8x8 atlas cell is stretched to the scaled glyph size.
     GLfloat verts[GL1C_TEXT_MAX_CHARS * 6 * 4];
     GLsizei n = 0;
     GLfloat pen = (GLfloat) x;
@@ -1189,9 +1195,9 @@ void gl1c_renderText(GLint x, GLint y, const char *text, const GLfloat color[4])
             c = '?';  // only basic latin is in the atlas
 
         GLfloat x0 = pen;
-        GLfloat x1 = pen + GL1C_FONT_ADVANCE;
-        GLfloat y0 = (GLfloat) y - GL1C_FONT_DESCENT;
-        GLfloat y1 = (GLfloat) y + GL1C_FONT_ASCENT;
+        GLfloat x1 = pen + advance;
+        GLfloat y0 = (GLfloat) y - descent;
+        GLfloat y1 = (GLfloat) y + ascent;
         // Texture rows are uploaded top first, so the glyph top edge
         // samples the smaller v coordinate
         GLfloat u0 = (GLfloat) ((c % GL1C_ATLAS_COLS) * GL1C_FONT_W) / (GLfloat) GL1C_ATLAS_W;
@@ -1211,7 +1217,7 @@ void gl1c_renderText(GLint x, GLint y, const char *text, const GLfloat color[4])
         q[o++] = x0; q[o++] = y1; q[o++] = u0; q[o++] = v0;
 
         n++;
-        pen += GL1C_FONT_ADVANCE;
+        pen += advance;
     }
     if (n <= 0)
         return;

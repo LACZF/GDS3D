@@ -77,10 +77,13 @@ WinTopmap::WinTopmap()
 	// Initialize ListView
 	SetTitle("Select Top Cell");
 	SetScreenSize(wm->screenWidth, wm->screenHeight);
-	int topmapWidth = 25 * GDS3D_FONT_ADVANCE;
-	int topmapHeight = 60 * GDS3D_FONT_ADVANCE;
-	SetPos(wm->screenWidth / 2 - topmapWidth / 2, wm->screenHeight / 2 - topmapHeight / 2);
-	SetSize(topmapWidth, topmapHeight);
+#ifdef __OHOS__
+	// The 8x8 bitmap overlay font is small on high resolution screens:
+	// draw this window (text included) 1.5x the default size
+	SetUIScale(1.5f);
+#endif
+	int topmapWidth = Scale(25 * GDS3D_FONT_ADVANCE);
+
 	SetVisibility(false);
 	SetSingleSelect(true);
 	SetSorted(true);
@@ -90,6 +93,16 @@ WinTopmap::WinTopmap()
 	// Always expand first item in the list
 	if (GetFirst() && GetFirst()->Children.size() > 0)
 		GetFirst()->State = 1;
+
+	// Size the window to its actual content: title area plus one row
+	// per visible item and a small bottom margin, so the list shows
+	// without excess empty space. Clip the height to the screen so the
+	// title stays visible.
+	int topmapHeight = Scale(35) + CountVisible() * Scale(20) + Scale(10);
+	if (topmapHeight > wm->screenHeight - 50)
+		topmapHeight = wm->screenHeight - 50;
+	SetPos(wm->screenWidth / 2 - topmapWidth / 2, wm->screenHeight / 2 - topmapHeight / 2);
+	SetSize(topmapWidth, topmapHeight);
 }
 
 bool WinTopmap::Event(int event, int data, int x, int y, bool shift, bool control, bool alt)

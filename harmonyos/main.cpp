@@ -27,6 +27,7 @@
 #include <hilog/log.h>
 
 #include "main.h"
+#include "../gdsoglviewer/outputStream.h"
 
 #define GDS3D_LOG_DOMAIN 0x003D
 #define GDS3D_LOG_TAG "GDS3D"
@@ -391,11 +392,17 @@ htime* Wm_OHOS::new_timer()
 
 void Wm_OHOS::render_text(int x, int y, const char * text, VECTOR4D color)
 {
+	render_text(x, y, text, color, 1.0f);
+}
+
+void Wm_OHOS::render_text(int x, int y, const char * text, VECTOR4D color, float scale)
+{
 	// OpenGL ES has no display list based bitmap fonts (glRasterPos/glCallLists).
 	// The gl1compat layer renders text with an embedded 8x8 bitmap font
-	// texture atlas instead (gl1compat.cpp, font8x8_basic.h).
+	// texture atlas instead (gl1compat.cpp, font8x8_basic.h), scaled by
+	// "scale" so the overlay windows can enlarge their text.
 	GLfloat c[4] = { (GLfloat) color.x, (GLfloat) color.y, (GLfloat) color.z, (GLfloat) color.w };
-	gl1c_renderText(x, y, text, c);
+	gl1c_renderText(x, y, text, c, scale);
 }
 
 bool Wm_OHOS::query_update(FILE *f)
@@ -1119,6 +1126,13 @@ extern "C" int gds3d_main(const char *processFile, const char *gdsFile, const ch
 	else
 		set_screenshot_base("screenshot");
 
+	// The F key GMSH .geo exports go to a "Gmsh_OutPut" directory next
+	// to the loaded files (application sandbox, always writable; the
+	// default relative "Gmsh_OutPut" would fall into the read-only
+	// bundle directory)
+	if(lastSlash != std::string::npos)
+		set_geo_export_dir((screenshotDir.substr(0, lastSlash) + "/Gmsh_OutPut").c_str());
+
 	if(g_root->main(processFile, gdsFile, topcell, (OHNativeWindow *)nativeWindow) != 0)
 	{
 		delete g_root;
@@ -1196,10 +1210,24 @@ extern "C" void gds3d_set_screenshot_callback(void (*callback)(const char *path)
 	set_screenshot_callback(callback);
 }
 
+extern "C" void gds3d_set_export_callback(void (*callback)(const char *path))
+{
+	set_geo_export_callback(callback);
+}
+
+extern "C" void gds3d_set_export_progress_callback(void (*callback)(int percent))
+{
+	set_geo_progress_callback(callback);
+}
+
 extern "C" void gds3d_stop(void)
 {
 	if(g_root == NULL)
 		return;
+
+	// A running background geo export reads the object tree: wait for
+	// it before the engine is torn down
+	wait_geo_export_done();
 
 	// Full teardown: the viewer can be started again with other files
 	// (gds3d_main creates a fresh Wm_OHOS)

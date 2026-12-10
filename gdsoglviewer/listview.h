@@ -118,6 +118,7 @@ private:
 	int _DragX;						// X coordinate within ListView for mouse drag
 	int _DragY;						// Y coordinate within ListView for mouse drag
 	int _MouseDragOperation;		// Operation to be performed upon mouse drag
+	float _uiScale;					// UI scale of the window (1.0f = default layout and font size)
 	EventInfo  ei;					// Lekker, hmm...
 
 	bool delete_children(struct ListItem *item);
@@ -164,6 +165,17 @@ public:
 	void SetColorBox(bool Visible);
 	void SetSelectionBox(bool Visible);
 	void SetRulerBox(bool Visible);
+	// Scales the window layout (rows, scrollbar, boxes) and its text by
+	// "scale" (1.0f = default size). Must be called before SetPos/SetSize
+	// so the window can be sized with Scale() accordingly.
+	void SetUIScale(float scale);
+	float GetUIScale();
+	// Scales a default-size pixel length by the UI scale (rounds to
+	// nearest). Used for the window sizes and the layout constants.
+	int Scale(int px);
+	// Number of items currently visible in the list (expanded nodes
+	// only), so a window can size itself to its actual content
+	int CountVisible();
 
 	int GetCount();
 	int GetY();

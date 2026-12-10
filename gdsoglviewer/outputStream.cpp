@@ -31,6 +31,11 @@
 //#include "../libgdsto3d/clipper/clipper.hpp"
 using namespace ClipperLib;
 
+#ifdef __OHOS__
+#include <hilog/log.h>
+#define OHOS_LOGI(...) OH_LOG_Print(LOG_APP, LOG_INFO, 0x003D, "GDS3D", __VA_ARGS__)
+#endif
+
 #if defined(linux) || defined(__APPLE__)
 #include<sstream>
 template <typename T>
@@ -100,13 +105,62 @@ GDSGroup::~GDSGroup()
 
 
 // output Class
+// Directory the .geo exports are written to; the platform code points
+// it at a writable directory (application sandbox on HarmonyOS)
+static string geo_output_dir = "Gmsh_OutPut";
+
+void set_geo_export_dir(const char *dir)
+{
+	if(dir == NULL || dir[0] == '\0')
+		return;
+	geo_output_dir = dir;
+}
+
+string geo_export_path(GDSObject_ogl *object, bool flat)
+{
+	string path = geo_output_dir + "/" + string(remove_extension(getfilename(wm->filename)));
+	if(flat && object != NULL && object->GetName() != NULL)
+		path += "." + string(object->GetName());
+	path += ".geo";
+	return path;
+}
+
+// Export progress reporting: the export is a heavy operation (clipper
+// simplification and mesh size propagation over every polygon) and the
+// platforms without a console (HarmonyOS) show the progress in the UI
+// instead of the v_printf progress lines
+static void (*geo_progress_callback)(int percent) = NULL;
+static int geo_progress_reported = 0;
+
+void set_geo_progress_callback(void (*callback)(int percent))
+{
+	geo_progress_callback = callback;
+}
+
+void reset_geo_progress(void)
+{
+	// -1 so that the initial report_geo_progress(0) is forwarded
+	geo_progress_reported = -1;
+}
+
+void report_geo_progress(int percent)
+{
+	// Only forward increasing values: the mesh size propagation runs
+	// several passes and the progress must not jump backwards
+	if(percent > geo_progress_reported && geo_progress_callback != NULL)
+	{
+		geo_progress_reported = percent;
+		geo_progress_callback(percent);
+	}
+}
+
 Output::Output()
 {
 	file = NULL;
 	cur_GDS = NULL;
 	// TO DO Create directory
-	do_mkdir("Gmsh_OutPut");
-	filename = "Gmsh_OutPut/" + string(remove_extension(getfilename(wm->filename)));
+	do_mkdir(geo_output_dir.c_str());
+	filename = geo_output_dir + "/" + string(remove_extension(getfilename(wm->filename)));
 	cur_Point_Index = 1;
 	cur_Line_Index = 1;
 	cur_Line_Loop_Index = 1;
@@ -231,9 +285,17 @@ void Output::SaveToGEO(GDSObject_ogl *object, bool flat) {
 	
 	GDSMat identity; // For the world root
 
+#ifdef __OHOS__
+	OHOS_LOGI("SaveToGEO(flat) entry, polygons=%{public}zu refs=%{public}zu",
+		object->PolygonItems.size(), object->refs.size());
+#endif
 
-	if (object->PolygonItems.empty() && object->refs.empty())
+	if (object->PolygonItems.empty() && object->refs.empty()) {
+#ifdef __OHOS__
+		OHOS_LOGI("SaveToGEO(flat) early return: empty object");
+#endif
 		return;
+	}
 
 	filename += "."+string(object->GetName());
 
@@ -261,6 +323,10 @@ void Output::Convert_Polygon() {
 	vector<GeoPolygon*> PolygonItems;
 
 	v_printf(0, "Convert Polygon\n");
+	size_t progress_total = 0;
+	for (size_t i = 0; i < FullGDSItems.size(); i++)
+		progress_total += FullGDSItems[i]->layer_list.size();
+	size_t progress_done = 0;
 	for (size_t i = 0; i < FullGDSItems.size(); i++)
 	{
 		cur_GDS = FullGDSItems[i];
@@ -292,6 +358,12 @@ void Output::Convert_Polygon() {
 			for (size_t k = 0; k < PolygonItems.size(); k++) {
 				cur_GDS->FullPolygonItems.push_back(PolygonItems[k]);
 			}
+			// Clipper simplification is the longest export phase:
+			// report it as the first 50 percent of the export (the
+			// Voronoi phase then reports 50 to 80)
+			progress_done += 1;
+			if(progress_total > 0)
+				report_geo_progress((int)(50 * progress_done / progress_total));
 		}
 			}
 		// Object to Sort polygon
@@ -702,7 +774,7 @@ void Output::Geometry() {
 						SetMeshElemSize(cur_GDS->OutLinesItems[i-1], &Modif, &TotDone, TotalNbPoly, false);
 					}
 					SetMeshElemSize(poly, &Modif, &TotDone, TotalNbPoly, false);
-					
+
 					// Check timer?
 					if (wm->timer(time, 0) > Waittime) {
 						v_printf(0, "\r                                               \r");
@@ -717,6 +789,11 @@ void Output::Geometry() {
 					}
 
 				}
+				// Mesh size propagation over the outline items: report
+				// as percent 80 to 95 of the export (monotonic, later
+				// passes reuse the same items)
+				if(cur_GDS->OutLinesItems.size() > 0)
+					report_geo_progress(80 + (int)(15 * (i + 1) / cur_GDS->OutLinesItems.size()));
 				
 				/*vector<GeoPolygon *> PolyList = TraverseGeoLayer(poly);
 				for (size_t j = 0; j < PolyList.size(); j++) {
@@ -775,13 +852,20 @@ void Output::Geometry() {
 		fflush(stdout);
 	}
 	v_printf(0, "Start Writing Geometry\n");
-	
+	report_geo_progress(96);
+
 	string OutFileName = filename + ".geo";
 	// open file and check for errors
 	file = fopen(OutFileName.c_str(), "wb");
 	if (file == NULL) {
+#ifdef __OHOS__
+		OHOS_LOGI("Geometry fopen failed for %{public}s", OutFileName.c_str());
+#endif
 		return;
 	}
+#ifdef __OHOS__
+	OHOS_LOGI("Geometry writing %{public}s", OutFileName.c_str());
+#endif
 	
 	fprintf(file, "//Geo File Generate by GDS3D %s\n", GDS3D_VERSION);
 	double Unit =0;
@@ -1040,7 +1124,7 @@ void Output::Geometry() {
 
 	vector<string> FixTempSurface;
 	if (HeatLayerHigh) {
-		// Trouver la surface la plus eloigné 
+		// Trouver la surface la plus eloignï¿½ 
 		ProcessLayer *Top_Value = HeatLayerHigh;
 		ProcessLayer *Bottom_Value = HeatLayerHigh;
 		for (size_t k = 0; k < FullGDSItems.size(); k++) {

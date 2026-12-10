@@ -52,7 +52,13 @@ static std::string g_topcell;
 // every screenshot saved by the engine so the UI can copy it into the
 // system photo gallery
 static napi_threadsafe_function g_screenshotTsfn = NULL;
-
+// ArkTS callback (gds3d.onExport) invoked with the sandbox path of
+// every GMSH .geo file written by the F key export so the UI can save
+// it through the document save picker
+static napi_threadsafe_function g_exportTsfn = NULL;
+// ArkTS callback (gds3d.onExportProgress) invoked with the F key
+// export progress in percent so the UI can show a progress indication
+static napi_threadsafe_function g_exportProgressTsfn = NULL;
 // Surface state
 static bool g_started = false;
 static bool g_hasSurface = false;
@@ -583,6 +589,34 @@ static napi_value Help(napi_env env, napi_callback_info info)
 	return result;
 }
 
+// napi: gds3d.key(action, keycode)
+// Menu entries: synthesize a keyboard event for the viewer, same path
+// as the XComponent key callback (0 = key down, 1 = key up; the key
+// codes are the HarmonyOS key codes, see the d.ts documentation)
+static napi_value Key(napi_env env, napi_callback_info info)
+{
+	size_t argc = 2;
+	napi_value argv[2] = {NULL, NULL};
+	napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
+
+	if(argc < 2)
+	{
+		napi_throw_error(env, NULL, "key(action: number, keycode: number)");
+		return NULL;
+	}
+
+	int32_t action = 0;
+	int32_t keycode = 0;
+	napi_get_value_int32(env, argv[0], &action);
+	napi_get_value_int32(env, argv[1], &keycode);
+
+	gds3d_key(action, keycode);
+
+	napi_value result = NULL;
+	napi_get_undefined(env, &result);
+	return result;
+}
+
 // Runs on the ArkTS thread for every screenshot saved by the engine:
 // calls the JS listener registered with gds3d.onScreenshot(path)
 static void ScreenshotTsfnCall(napi_env env, napi_value jsCallback, void *context, void *data)
@@ -645,6 +679,143 @@ static napi_value OnScreenshot(napi_env env, napi_callback_info info)
 
 	// Tell the engine to report every saved screenshot
 	gds3d_set_screenshot_callback(ScreenshotSavedCallback);
+
+	napi_value result = NULL;
+	napi_get_undefined(env, &result);
+	return result;
+}
+
+// Runs on the ArkTS thread for every .geo file exported by the engine:
+// calls the JS listener registered with gds3d.onExport(path)
+static void ExportTsfnCall(napi_env env, napi_value jsCallback, void *context, void *data)
+{
+	// data is a strdup'ed path owned by this call
+	napi_value path = NULL;
+	napi_value undefined = NULL;
+	if(napi_create_string_utf8(env, (const char *)data, NAPI_AUTO_LENGTH, &path) != napi_ok)
+	{
+		free(data);
+		return;
+	}
+	napi_get_undefined(env, &undefined);
+	napi_call_function(env, undefined, jsCallback, 1, &path, NULL);
+	free(data);
+}
+
+// Engine callback: a .geo file was exported, forward its path to ArkTS
+static void GeoExportedCallback(const char *path)
+{
+	if(g_exportTsfn == NULL || path == NULL)
+		return;
+
+	char *data = strdup(path);
+	if(data == NULL)
+		return;
+	if(napi_call_threadsafe_function(g_exportTsfn, data, napi_tsfn_nonblocking) != napi_ok)
+		free(data);
+}
+
+// napi: gds3d.onExport(callback)
+// Register the ArkTS listener called with the path of every GMSH .geo
+// file exported by the engine (F key)
+static napi_value OnExport(napi_env env, napi_callback_info info)
+{
+	size_t argc = 1;
+	napi_value argv[1] = {NULL};
+	napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
+
+	if(argc < 1)
+	{
+		napi_throw_error(env, NULL, "onExport(callback: (path: string) => void)");
+		return NULL;
+	}
+
+	napi_value resourceName = NULL;
+	napi_create_string_utf8(env, "gds3dExport", NAPI_AUTO_LENGTH, &resourceName);
+
+	napi_threadsafe_function tsfn = NULL;
+	if(napi_create_threadsafe_function(env, argv[0], NULL, resourceName,
+		0, 1, NULL, NULL, NULL, ExportTsfnCall, &tsfn) != napi_ok)
+	{
+		napi_throw_error(env, NULL, "onExport: could not create the callback");
+		return NULL;
+	}
+
+	if(g_exportTsfn != NULL)
+		napi_release_threadsafe_function(g_exportTsfn, napi_tsfn_release);
+	g_exportTsfn = tsfn;
+
+	// Tell the engine to report every exported .geo file
+	gds3d_set_export_callback(GeoExportedCallback);
+
+	napi_value result = NULL;
+	napi_get_undefined(env, &result);
+	return result;
+}
+
+// Runs on the ArkTS thread for every F key export progress update:
+// calls the JS listener registered with gds3d.onExportProgress(percent)
+static void ExportProgressTsfnCall(napi_env env, napi_value jsCallback, void *context, void *data)
+{
+	// data is a malloc'ed int owned by this call
+	int percent = *(int *)data;
+	free(data);
+
+	napi_value value = NULL;
+	napi_value undefined = NULL;
+	if(napi_create_int32(env, percent, &value) != napi_ok)
+		return;
+	napi_get_undefined(env, &undefined);
+	napi_call_function(env, undefined, jsCallback, 1, &value, NULL);
+}
+
+// Engine callback: the export progress changed, forward it to ArkTS
+static void ExportProgressCallback(int percent)
+{
+	GDS3D_LOGI("Export progress: %{public}d%%", percent);
+	if(g_exportProgressTsfn == NULL)
+		return;
+
+	int *data = (int *)malloc(sizeof(int));
+	if(data == NULL)
+		return;
+	*data = percent;
+	if(napi_call_threadsafe_function(g_exportProgressTsfn, data, napi_tsfn_nonblocking) != napi_ok)
+		free(data);
+}
+
+// napi: gds3d.onExportProgress(callback)
+// Register the ArkTS listener called with the F key export progress in
+// percent (0-100) so the UI can show a progress indication
+static napi_value OnExportProgress(napi_env env, napi_callback_info info)
+{
+	size_t argc = 1;
+	napi_value argv[1] = {NULL};
+	napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
+
+	if(argc < 1)
+	{
+		napi_throw_error(env, NULL, "onExportProgress(callback: (percent: number) => void)");
+		return NULL;
+	}
+
+	napi_value resourceName = NULL;
+	napi_create_string_utf8(env, "gds3dExportProgress", NAPI_AUTO_LENGTH, &resourceName);
+
+	napi_threadsafe_function tsfn = NULL;
+	if(napi_create_threadsafe_function(env, argv[0], NULL, resourceName,
+		0, 1, NULL, NULL, NULL, ExportProgressTsfnCall, &tsfn) != napi_ok)
+	{
+		napi_throw_error(env, NULL, "onExportProgress: could not create the callback");
+		return NULL;
+	}
+
+	if(g_exportProgressTsfn != NULL)
+		napi_release_threadsafe_function(g_exportProgressTsfn, napi_tsfn_release);
+	g_exportProgressTsfn = tsfn;
+
+	// Tell the engine to report the export progress
+	gds3d_set_export_progress_callback(ExportProgressCallback);
 
 	napi_value result = NULL;
 	napi_get_undefined(env, &result);
@@ -729,9 +900,21 @@ static napi_value ModuleInit(napi_env env, napi_value exports)
 	napi_create_function(env, "help", NAPI_AUTO_LENGTH, Help, NULL, &fnHelp);
 	napi_set_named_property(env, exports, "help", fnHelp);
 
+	napi_value fnKey = NULL;
+	napi_create_function(env, "key", NAPI_AUTO_LENGTH, Key, NULL, &fnKey);
+	napi_set_named_property(env, exports, "key", fnKey);
+
 	napi_value fnOnScreenshot = NULL;
 	napi_create_function(env, "onScreenshot", NAPI_AUTO_LENGTH, OnScreenshot, NULL, &fnOnScreenshot);
 	napi_set_named_property(env, exports, "onScreenshot", fnOnScreenshot);
+
+	napi_value fnOnExport = NULL;
+	napi_create_function(env, "onExport", NAPI_AUTO_LENGTH, OnExport, NULL, &fnOnExport);
+	napi_set_named_property(env, exports, "onExport", fnOnExport);
+
+	napi_value fnOnExportProgress = NULL;
+	napi_create_function(env, "onExportProgress", NAPI_AUTO_LENGTH, OnExportProgress, NULL, &fnOnExportProgress);
+	napi_set_named_property(env, exports, "onExportProgress", fnOnExportProgress);
 
 	// Wire up the XComponent callbacks when the module is loaded through an XComponent
 	return GDS3DAdapterInit(env, exports);

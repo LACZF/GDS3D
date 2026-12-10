@@ -37,6 +37,14 @@
 #include "ui_ruler.h"
 #include "ui_highlight.h"
 #include "outputStream.h"
+#ifdef __OHOS__
+#include <thread>
+#include <atomic>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <hilog/log.h>
+#define OHOS_LOGI(...) OH_LOG_Print(LOG_APP, LOG_INFO, 0x003D, "GDS3D", __VA_ARGS__)
+#endif
 
 extern int verbose_output;
 
@@ -66,6 +74,77 @@ void set_screenshot_callback(void (*callback)(const char *path))
 {
 	screenshot_callback = callback;
 }
+
+// Called by the engine with the absolute path of every GMSH .geo file
+// written by the F key export on HarmonyOS, so the platform can hand
+// the file to the user (document save picker)
+static void (*geo_export_callback)(const char *path) = NULL;
+
+void set_geo_export_callback(void (*callback)(const char *path))
+{
+	geo_export_callback = callback;
+}
+
+#ifdef __OHOS__
+// The geo export is a heavy synchronous operation (clipper
+// simplification over every polygon): on HarmonyOS it runs on a
+// background thread so the render thread does not freeze. Only one
+// export may run at a time; a second F press while one runs is
+// ignored, and the viewer shutdown waits for the running export.
+static std::atomic<bool> geo_export_running(false);
+
+void async_geo_export(GDSObject_ogl *object, bool flat)
+{
+	if(geo_export_running.exchange(true))
+	{
+		v_printf(0, "Geo export already running\n");
+		OHOS_LOGI("Geo export already running");
+		return;
+	}
+	OHOS_LOGI("Geo export starting, flat=%{public}d object=%{public}s",
+		(int)flat, (object && object->GetName()) ? object->GetName() : "(null)");
+	reset_geo_progress();
+	report_geo_progress(0);
+	std::thread([object, flat]() {
+		{
+			Output out;
+			if(flat)
+				out.SaveToGEO(object, true);
+			else
+				out.SaveToGEO(object);
+		}
+		v_printf(0, "Geo File Done\n");
+		OHOS_LOGI("Geo File Done");
+
+		// Report the written file: the export bails out early (no
+		// polygons) without creating it, so check it exists first
+		std::string path = geo_export_path(object, flat);
+		struct stat st;
+		if(geo_export_callback != NULL && stat(path.c_str(), &st) == 0 && st.st_size > 0)
+		{
+			report_geo_progress(100);
+			OHOS_LOGI("Geo export wrote %{public}s (%{public}lld bytes), reporting to UI",
+				path.c_str(), (long long)st.st_size);
+			geo_export_callback(path.c_str());
+		}
+		else
+			OHOS_LOGI("Geo export produced no file: %{public}s (callback=%{public}d, stat=%{public}d)",
+				path.c_str(), geo_export_callback != NULL ? 1 : 0, stat(path.c_str(), &st));
+
+		geo_export_running = false;
+	}).detach();
+}
+
+void wait_geo_export_done(void)
+{
+	// The export writes the object tree shared with the render thread:
+	// wait for a running export before the engine is torn down. Give
+	// up after a minute so a stuck export cannot block shutdown
+	// forever (the process dies anyway, an unfinished file is lost)
+	for(int i = 0; i < 6000 && geo_export_running.load(); i++)
+		usleep(10000);
+}
+#endif
 
 GDSParse_ogl::GDSParse_ogl(class GDSProcess *process, bool generate_process) : GDSParse(process, generate_process)
 {
@@ -1216,10 +1295,16 @@ void GDSParse_ogl::gl_event( int event, int data, int xpos, int ypos , bool shif
 
             break;
 		case KEY_F:
-#ifndef __OHOS__
-			// Saving the geometry file is a heavy synchronous operation:
-			// on HarmonyOS it would block the render thread and freeze the
-			// application, so the geo export is not available there
+#ifdef __OHOS__
+			// Saving the geometry file is a heavy synchronous
+			// operation: run it on a background thread so the render
+			// thread does not freeze, and report the written file to
+			// the platform through the geo export callback
+			if (!ui_highlight->GetState())
+			{
+				async_geo_export(_topcell, true);
+			}
+#else
 			if (!ui_highlight->GetState())
 			{
 				Output TopView2Geo;

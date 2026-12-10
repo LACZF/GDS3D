@@ -97,6 +97,14 @@ if(NOT GDS3D_BUILD_RENDERER)
     # Scaffold build: the engine symbols are provided by the GDS3D renderer
     # sources, which are not compiled in this configuration
     target_link_options(${MODULE_NAME} PRIVATE -Wl,-z,undefs)
+else()
+    # Enable the OpenMP pragmas of the shared engine sources (clipper
+    # polygon simplification, Voronoi): the export of a layout to a
+    # GMSH .geo file (F key) is dominated by them. Link the static
+    # OpenMP runtime of the OHOS llvm toolchain: the device does not
+    # ship a shared libomp and the HAP should not carry one.
+    target_compile_options(${MODULE_NAME} PRIVATE -fopenmp)
+    target_link_options(${MODULE_NAME} PRIVATE -fopenmp -static-openmp)
 endif()
 
 target_include_directories(${MODULE_NAME} PRIVATE

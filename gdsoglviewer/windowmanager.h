@@ -121,6 +121,12 @@ public:
 	virtual float timer( htime *t, int reset ) = 0;
 	virtual htime* new_timer() = 0; // This will be cleaned up automatically
 	virtual void render_text(int x, int y, const char * text, VECTOR4D color) = 0;
+	// Renders "text" scaled by "scale" (1.0f = the default platform font
+	// size). The base implementation falls back to the unscaled call:
+	// platforms whose font size is fixed only render scale == 1.
+	virtual void render_text(int x, int y, const char * text, VECTOR4D color, float scale) {
+		render_text(x, y, text, color);
+	}
 	virtual bool query_update(FILE *f) = 0;
 };
 

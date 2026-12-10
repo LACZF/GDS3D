@@ -259,19 +259,21 @@ void glDeleteLists(GLuint list, GLsizei range);
 // Bitmap font text rendering for the overlay windows. Draws "text" with
 // the embedded 8x8 public domain font (font8x8_basic.h), using the 2D
 // projection/modelview tracked by this layer at call time. The glyphs
-// are rendered GL1C_FONT_SCALE times their 8x8 atlas size so the
-// overlay text stays readable on high resolution screens. The glyph is
-// anchored like the desktop glRasterPos/glCallLists based render_text:
-// it extends GL1C_FONT_ASCENT pixels above and GL1C_FONT_DESCENT pixels
-// below (x, y), which is bottom-left based since the engine 2D ortho is
-// y-up. All touched OpenGL ES state is saved and restored.
+// are rendered GL1C_FONT_SCALE times their 8x8 atlas size, multiplied
+// by the "scale" argument, so the overlay text stays readable on high
+// resolution screens and the overlay windows can enlarge their text.
+// The glyph is anchored like the desktop glRasterPos/glCallLists based
+// render_text: it extends GL1C_FONT_ASCENT pixels above and
+// GL1C_FONT_DESCENT pixels below (x, y) (both scaled), which is
+// bottom-left based since the engine 2D ortho is y-up. All touched
+// OpenGL ES state is saved and restored.
 #define GL1C_FONT_W        8
 #define GL1C_FONT_H        8
 #define GL1C_FONT_SCALE    2
 #define GL1C_FONT_ADVANCE  (GL1C_FONT_W * GL1C_FONT_SCALE)
 #define GL1C_FONT_ASCENT   (6 * GL1C_FONT_SCALE)
 #define GL1C_FONT_DESCENT  (2 * GL1C_FONT_SCALE)
-void gl1c_renderText(GLint x, GLint y, const char *text, const GLfloat color[4]);
+void gl1c_renderText(GLint x, GLint y, const char *text, const GLfloat color[4], float scale);
 
 // Drop the cached OpenGL ES objects (shaders, VAOs, atlas texture) of a
 // destroyed EGL context. Must be called when the viewer is torn down, so

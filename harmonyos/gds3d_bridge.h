@@ -123,6 +123,14 @@ void gds3d_toggle_help(void);
 // saved by the engine (F8) so the adapter can copy it into the system
 // photo gallery
 void gds3d_set_screenshot_callback(void (*callback)(const char *path));
+// Set the callback invoked with the absolute path of every GMSH .geo
+// file written by the F key export so the adapter can hand it to the
+// user (document save picker)
+void gds3d_set_export_callback(void (*callback)(const char *path));
+// Set the callback invoked (from the export thread) with the F key
+// export progress in percent (0-100) so the adapter can show a
+// progress indication in the UI
+void gds3d_set_export_progress_callback(void (*callback)(int percent));
 void gds3d_stop(void);
 
 #ifdef __cplusplus
