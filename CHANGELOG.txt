@@ -14,6 +14,12 @@ New in v2.0.2:
   touch sequence and as a mouse press/release pair, which toggled a
   list entry twice and cancelled itself out, and a press and hold that
   stays in place now also counts as a tap.
+- The GEO export progress overlay can no longer get stuck on screen: if
+  the export fails to produce the file, the overlay now closes instead
+  of staying at the last reported percent with no way forward.
+- Debug builds compile the engine with optimization again: the OHOS
+  toolchain injected -O0, which made the F key GEO export run 10-50x
+  slower than the release build (hours instead of minutes).
 
 New in v2.0.1:
 
