@@ -32,6 +32,24 @@ project(GDS3D_Lib)
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# The OHOS toolchain compiles the debug build with -O0, but the heavy
+# export stages (clipper simplification, Voronoi tessellation, mesh
+# size propagation) run 10-50x slower without optimization: keep the
+# engine optimized also in the debug build, otherwise the F key GEO
+# export takes hours instead of minutes even on a small design. The
+# debug info (-g) stays on, the hilog based diagnostics are unaffected.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+	string(REPLACE "-O0" "-O2" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+	if(NOT CMAKE_C_FLAGS_DEBUG MATCHES "-O")
+		set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -O2")
+	endif()
+	string(REPLACE "-O0" "-O2" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+	if(NOT CMAKE_CXX_FLAGS_DEBUG MATCHES "-O")
+		set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -O2")
+	endif()
+	message(STATUS "Debug build with optimization: C='${CMAKE_C_FLAGS_DEBUG}' CXX='${CMAKE_CXX_FLAGS_DEBUG}'")
+endif()
+
 if(NOT DEFINED GDS3D_SOURCE_DIR)
     set(GDS3D_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 endif()

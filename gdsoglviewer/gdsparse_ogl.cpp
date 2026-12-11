@@ -128,8 +128,13 @@ void async_geo_export(GDSObject_ogl *object, bool flat)
 			geo_export_callback(path.c_str());
 		}
 		else
+		{
 			OHOS_LOGI("Geo export produced no file: %{public}s (callback=%{public}d, stat=%{public}d)",
 				path.c_str(), geo_export_callback != NULL ? 1 : 0, stat(path.c_str(), &st));
+			// Still close the progress overlay: without this the UI stays
+			// stuck at the last reported percent with no way forward
+			report_geo_progress(100);
+		}
 
 		geo_export_running = false;
 	}).detach();
