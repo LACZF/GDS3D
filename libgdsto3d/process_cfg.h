@@ -51,6 +51,10 @@ struct ProcessLayer{
 	bool Top;
 	bool Bottom;
 	int Show;
+	// The Show value the layer was loaded with from the process file:
+	// runtime show/hide toggles only change Show, ResetVisibility()
+	// restores it from ShowDefault
+	int ShowDefault;
 	float Red;
 	float Green;
 	float Blue;
@@ -95,6 +99,9 @@ public:
 	void AddLayer(struct ProcessLayer *NewLayer);
 	void AddLayer(int Layer, int Datatype);
 	void ChangeVisibility(struct ProcessLayer *Layer, bool Show);
+	// Restore the visibility of every layer to the value it was loaded
+	// with (ShowDefault), undoing all runtime show/hide toggles
+	void ResetVisibility();
 	void ChangeLegendIndex(struct ProcessLayer *Layer, int LegendIndex);
 	bool LayerExist(ProcessLayer * NewLayer);
 	void ChangeTopLayer(ProcessLayer * layer, ProcessLayer * NewLayer, bool flip);

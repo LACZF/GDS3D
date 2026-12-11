@@ -1245,8 +1245,17 @@ extern "C" void gds3d_center_view(void)
 
 extern "C" void gds3d_reset_view(void)
 {
-	if(g_root != NULL && g_root->getWorld() != NULL)
+	if(g_root != NULL && g_root->getWorld() != NULL) {
 		g_root->getWorld()->init_viewposition();
+		// Reset the layers together with the view: restore the
+		// visibility of every layer to the state the process file was
+		// loaded with and drop the highlighted net list (same as the
+		// other places that change the layer visibility)
+		if(g_root->getProcess() != NULL)
+			g_root->getProcess()->ResetVisibility();
+		if(g_root->getWorld()->_Objects != NULL)
+			g_root->getWorld()->_Objects->ClearNetList();
+	}
 }
 
 extern "C" void gds3d_toggle_help(void)

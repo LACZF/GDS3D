@@ -774,6 +774,19 @@ void GDSProcess::ChangeVisibility(struct ProcessLayer *Layer, bool Show)
 	Layer->Show = Show;
 }
 
+void GDSProcess::ResetVisibility()
+{
+	struct ProcessLayer *layer;
+
+	layer = _FirstLayer;
+	while(layer){
+		// Undo the runtime toggles: back to the state the layer was
+		// loaded with from the process file
+		layer->Show = layer->ShowDefault;
+		layer = layer->Next;
+	}
+}
+
 void GDSProcess::ChangeLegendIndex(struct ProcessLayer *Layer, int LegendIndex)
 {
 	Layer->LegendIndex = LegendIndex;
@@ -928,6 +941,8 @@ void GDSProcess::AddLayer(struct ProcessLayer *NewLayer, bool flip)
 	layer->Top = NewLayer->Top;
 	layer->Bottom = NewLayer->Bottom;
 	layer->Show = NewLayer->Show;
+	// Remember the loaded Show value so ResetVisibility() can restore it
+	layer->ShowDefault = NewLayer->Show;
 	layer->Red = NewLayer->Red;
 	layer->Green = NewLayer->Green;
 	layer->Blue = NewLayer->Blue;
