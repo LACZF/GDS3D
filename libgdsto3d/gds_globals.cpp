@@ -33,6 +33,7 @@
 
 #include "gds_globals.h"
 #include "string"
+#include <atomic>
 
 // For the console output
 #ifdef WIN32
@@ -90,6 +91,26 @@ void v_printf(const int level, const char *fmt, ...)
 #endif
 		va_end(va);
 	}
+}
+
+// Cooperative cancellation flag of the background GEO export. Set when the
+// engine is shutting down (gds3d_stop) so the export loops stop within
+// seconds; the shutdown then waits for the export thread to exit before
+// the engine data (WindowManager, polygons, ...) it reads is freed.
+// Relaxed ordering is sufficient: the flag only requests an early exit,
+// the actual thread exit is synchronized by wait_geo_export_done().
+static std::atomic<bool> geo_export_cancel_flag(false);
+
+void cancel_geo_export(void) {
+	geo_export_cancel_flag.store(true, std::memory_order_relaxed);
+}
+
+bool geo_export_cancelled(void) {
+	return geo_export_cancel_flag.load(std::memory_order_relaxed);
+}
+
+void reset_geo_export_cancel(void) {
+	geo_export_cancel_flag.store(false, std::memory_order_relaxed);
 }
 
 char* remove_extension(const char *filename) {

@@ -343,10 +343,14 @@ void Output::Convert_Polygon() {
 				v_printf(0, "Found %d Processors\n", omp_get_num_procs()); 
 			}
 		}*/
-#pragma omp parallel for private(PolygonItems) 
+#pragma omp parallel for private(PolygonItems)
 		//change type to long long as size_t is not support for omp
 		for (long long j = 0; j < cur_GDS->layer_list.size(); j++)
 		{
+			// Export cancellation requested by the shutdown: skip the
+			// remaining layers, the simplification result is not needed
+			if (geo_export_cancelled())
+				continue;
 			ProcessLayer *do_layer = cur_GDS->layer_list[j];
 
 			//PolygonItems = SimplifyPolyItems(cur_GDS->GDSPolygonItems, do_layer);
@@ -649,6 +653,11 @@ vector<GeoPolygon *> Output::TraverseGeoLayer(GeoPolygon *poly) {
 }
 
 void Output::Geometry() {
+	// Export cancellation requested by the shutdown: skip the whole
+	// write phase, a cancelled export must not produce a partial file
+	if (geo_export_cancelled())
+		return;
+
 	size_t TotalNbPoly = 0;
 	for (size_t k = 0; k < FullGDSItems.size(); k++) {
 		cur_GDS = FullGDSItems[k];
@@ -694,6 +703,10 @@ void Output::Geometry() {
 	wm->timer(time, 1);
 
 	while (Modif>0) {
+		// Export cancellation requested by the shutdown: stop the
+		// mesh size propagation passes, the result is not needed
+		if (geo_export_cancelled())
+			break;
 		PassCnt += 1;
 		size_t TotDone = 0;
 		v_printf(1, "Set Mesh Elem Size Pass %zd", PassCnt);
@@ -960,6 +973,13 @@ void Output::Geometry() {
 				size_t TotalNbPoly = cur_GDS->FullPolygonItems.size();
 
 				for (size_t j = 0; j < cur_GDS->FullPolygonItems.size(); j++) {
+					// Export cancellation requested by the shutdown: stop
+					// writing via polygons and leave, the file is not
+					// needed (the waiter would otherwise block the stop
+					// until every polygon of this loop is written)
+					if (geo_export_cancelled())
+						return;
+
 					// Check timer?
 					if (wm->timer(time, 0) > Waittime) {
 						v_printf(0, "\rLayer %s Done %5.2f%% (%zd/%zd)", do_layer->Name, 1.0*(j) / (TotalNbPoly)*100.0, j, TotalNbPoly);
@@ -995,6 +1015,13 @@ void Output::Geometry() {
 				v_printf(0, "Metal (%s) Writing Geometry\n", do_layer->Name);
 				for (size_t j = 0; j < cur_GDS->FullPolygonItems.size(); j++)
 				{
+					// Export cancellation requested by the shutdown: stop
+					// writing metal polygons and leave, the file is not
+					// needed (the waiter would otherwise block the stop
+					// until every polygon of this loop is written)
+					if (geo_export_cancelled())
+						return;
+
 					// Check timer?
 					if (wm->timer(time, 0) > Waittime) {
 						v_printf(0, "\rLayer %s Done %5.2f%% (%zd/%zd)", do_layer->Name, 1.0*(j) / (TotalNbPoly)*100.0, j, TotalNbPoly);
@@ -1207,6 +1234,11 @@ void Output::Geometry() {
 }
 
 void Output::Simu_GetDP() {
+
+	// Export cancellation requested by the shutdown: skip the whole
+	// write phase, a cancelled export must not produce a partial file
+	if (geo_export_cancelled())
+		return;
 
 	string OutFileName = filename + ".pro";
 	file = fopen(OutFileName.c_str(), "wb");

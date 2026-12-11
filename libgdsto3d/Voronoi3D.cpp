@@ -58,9 +58,13 @@ void clip::AddPoly(GeoPolygon* poly, bool recurse, vector<Point3D> *vertices, ve
 void clip::execute(vector<GDSGroup*> FullGDSItems){
 	for (size_t i = 0; i < FullGDSItems.size(); i++) {
 		GDSGroup *cur_GDS = FullGDSItems[i];
-#pragma omp parallel for 
+#pragma omp parallel for
 		for (long long j = 0; j < cur_GDS->layer_list.size(); j++)
 		{
+			// Export cancellation requested by the shutdown: skip the
+			// remaining layers, the tessellation result is not needed
+			if (geo_export_cancelled())
+				continue;
 			vector<Point3D> vertices;
 			vector<GoePolyPoint> MeshPoints;
 			size_t z_div;
@@ -234,6 +238,10 @@ void clip::execute(vector<Point3D> vertices, vector<GoePolyPoint> MeshPoints, si
   count = 0;
   loop.start();
   do {
+	  // Export cancellation requested by the shutdown: stop the cell
+	  // loop, the neighbor data is not needed anymore
+	  if (geo_export_cancelled())
+		  break;
 	  //v_printf(0, "Hello I'm %d \n", omp_get_thread_num());
 	  //v_printf(0, "We are %d\n", omp_get_num_threads());
 	  std::vector<int> neighbors;

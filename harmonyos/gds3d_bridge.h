@@ -131,7 +131,35 @@ void gds3d_set_export_callback(void (*callback)(const char *path));
 // export progress in percent (0-100) so the adapter can show a
 // progress indication in the UI
 void gds3d_set_export_progress_callback(void (*callback)(int percent));
+// Stop the viewer. When a background geo export is running this only
+// arms a waiter (which requests the export cancellation) and returns
+// immediately (the UI thread must not block on the export): the waiter
+// reports through the stop wait callback and the teardown itself
+// (gds3d_stop_sync) then runs on the UI thread via
+// gds3d_stop_wait_complete. Without a running export the teardown runs
+// synchronously before returning
 void gds3d_stop(void);
+// The actual engine teardown (release the engine and EGL): runs on the
+// UI thread, either synchronously from gds3d_stop when no export is
+// running or from gds3d_stop_wait_complete after the waiter reported
+// the cancelled export finished
+void gds3d_stop_sync(void);
+// Called on the UI thread by the adapter's stop wait handler (the
+// waiter thread reported a cancelled export finished): completes the
+// pending stop. Returns 1 when the engine teardown was completed (a
+// deferred launch may run now), 0 when the stop is still pending (a
+// new export started, the waiter was re-armed) or was already
+// completed (stale report)
+int gds3d_stop_wait_complete(void);
+// Whether an async stop is in flight (a waiter thread is waiting for
+// the cancelled geo export): launch() must defer the (re)start until
+// the stop wait handler completed the teardown
+int gds3d_is_stopping(void);
+// Set the callback invoked (from the waiter thread) when a cancelled
+// geo export has exited, so the adapter can marshal
+// gds3d_stop_wait_complete and any pending relaunch back to the UI
+// thread
+void gds3d_set_stop_wait_callback(void (*callback)(void));
 
 #ifdef __cplusplus
 }

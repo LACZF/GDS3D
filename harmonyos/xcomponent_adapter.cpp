@@ -64,9 +64,31 @@ static bool g_started = false;
 static bool g_hasSurface = false;
 static OHNativeWindow *g_window = NULL;
 
+// A (re)start was requested while an async stop was still waiting for
+// the cancelled geo export: launch() deferred it, the stop wait
+// handler runs it after gds3d_stop_sync
+static bool g_restartPending = false;
+// Marshals the end of an async stop from the waiter thread to the UI
+// thread (the engine teardown and any pending relaunch must run there,
+// serialized with the surface and frame callbacks)
+static napi_threadsafe_function g_stopWaitTsfn = NULL;
+
 static void launch()
 {
-	if(g_started || g_window == NULL)
+	if(g_window == NULL)
+		return;
+
+	// The previous engine is still being torn down (an async stop is
+	// waiting for the cancelled geo export): defer the launch, the stop
+	// wait handler runs it once gds3d_stop_sync finished
+	if(gds3d_is_stopping())
+	{
+		GDS3D_LOGI("Launch deferred: async stop still in progress");
+		g_restartPending = true;
+		return;
+	}
+
+	if(g_started)
 		return;
 
 	if(gds3d_main(g_processFile.c_str(), g_gdsFile.c_str(), g_topcell.c_str(), g_window) == 0)
@@ -432,6 +454,43 @@ static void OnFrameCB(OH_NativeXComponent *component, uint64_t timestamp, uint64
 	gds3d_frame();
 }
 
+// Runs on the UI thread when the waiter thread of an async stop
+// reported the cancelled geo export finished: complete the stop there
+// (serialized with the surface and frame callbacks), then run the
+// launch deferred while the stop was in flight. A new export started
+// during the pending stop re-arms the waiter
+// (gds3d_stop_wait_complete returns 0) and the launch stays deferred
+static void StopWaitTsfnCall(napi_env env, napi_value jsCallback, void *context, void *data)
+{
+	if(!gds3d_stop_wait_complete())
+		return;
+
+	if(g_restartPending)
+	{
+		g_restartPending = false;
+		launch();
+	}
+}
+
+// Engine callback (waiter thread, see gds3d_stop): the cancelled geo
+// export exited, marshal the teardown to the UI thread
+static void StopWaitCallback(void)
+{
+	GDS3D_LOGI("Cancelled geo export finished, completing the stop");
+	if(g_stopWaitTsfn != NULL)
+		napi_call_threadsafe_function(g_stopWaitTsfn, NULL, napi_tsfn_nonblocking);
+}
+
+// Empty JS function backing g_stopWaitTsfn: the real work happens in
+// StopWaitTsfnCall, the threadsafe function is only used as a marshal
+// to the UI thread
+static napi_value StopWaitNoop(napi_env env, napi_callback_info info)
+{
+	napi_value undefined = NULL;
+	napi_get_undefined(env, &undefined);
+	return undefined;
+}
+
 // napi: gds3d.start(processFile, gdsFile [, topcell])
 static napi_value Start(napi_env env, napi_callback_info info)
 {
@@ -478,7 +537,10 @@ static napi_value Start(napi_env env, napi_callback_info info)
 static napi_value Stop(napi_env env, napi_callback_info info)
 {
 	// Full teardown of the viewer: the next start() (re)launches it,
-	// so clear the launched flag that guards launch()
+	// so clear the launched flag that guards launch(). With a geo
+	// export running this returns immediately (async stop): the flag
+	// is cleared anyway so the deferred launch of a following start()
+	// is not refused by launch()
 	gds3d_stop();
 	g_started = false;
 
@@ -831,6 +893,20 @@ static napi_value OnExportProgress(napi_env env, napi_callback_info info)
 
 napi_value GDS3DAdapterInit(napi_env env, napi_value exports)
 {
+	// Marshal for the async stop (see gds3d_stop): the waiter thread
+	// reports the end of a cancelled geo export, the engine teardown
+	// and the deferred relaunch run on the UI thread
+	// (StopWaitTsfnCall). Created first so it exists even when the
+	// XComponent cannot be resolved below
+	napi_value stopWaitResourceName = NULL;
+	napi_create_string_utf8(env, "gds3dStopWait", NAPI_AUTO_LENGTH, &stopWaitResourceName);
+	napi_value stopWaitNoop = NULL;
+	napi_create_function(env, "gds3dStopWaitNoop", NAPI_AUTO_LENGTH, StopWaitNoop, NULL, &stopWaitNoop);
+	if(g_stopWaitTsfn == NULL)
+		napi_create_threadsafe_function(env, stopWaitNoop, NULL, stopWaitResourceName,
+			0, 1, NULL, NULL, NULL, StopWaitTsfnCall, &g_stopWaitTsfn);
+	gds3d_set_stop_wait_callback(StopWaitCallback);
+
 	// Get the OH_NativeXComponent instance that ArkUI passes in the exports
 	// when the XComponent is created with libraryname('gds3d')
 	napi_value exportInstance = NULL;

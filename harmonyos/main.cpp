@@ -23,6 +23,7 @@
 
 #include <string>
 #include <vector>
+#include <thread>
 #include <sys/stat.h>
 #include <hilog/log.h>
 
@@ -41,6 +42,14 @@
 
 // The single window manager instance (wm is declared extern in gdsoglviewer/windowmanager.h)
 static Wm_OHOS *g_root = NULL;
+
+// Async stop state (see gds3d_stop): set while the background waiter
+// thread waits for a cancelled geo export to unwind, before the actual
+// teardown runs on the UI thread. Only touched on the UI thread.
+static bool g_stop_pending = false;
+// Invoked by the waiter thread (see gds3d_stop) once the export has
+// exited: marshals the real teardown back to the UI thread
+static void (*g_stop_wait_callback)(void) = NULL;
 
 // HarmonyOS OH_NativeXComponent_KeyCode (see ace/xcomponent/native_xcomponent_key_event.h)
 // Referenced by value because the SDK key enum names collide with the GDS3D EventKey enum.
@@ -1135,6 +1144,26 @@ extern "C" int gds3d_main(const char *processFile, const char *gdsFile, const ch
 		return 0;
 	}
 
+	// Register this persistent ArkUI main thread as an OpenMP root so the
+	// statically linked OpenMP runtime stays initialized for the whole
+	// process lifetime. Without it the runtime tears itself down when the
+	// last transient OpenMP thread exits (the F key GEO export thread):
+	// __kmp_cleanup frees the unnamed critical lock while the weak
+	// identity global .gomp_critical_user_.var keeps pointing at it, so
+	// the next export dereferences freed memory (SIGSEGV with a NULL
+	// lock pointer inside __kmp_acquire_ticket_lock). The volatile store
+	// inside the region keeps the optimizer from deleting it as an empty
+	// parallel region.
+	static volatile int ompRootRegistered = 0;
+	if(ompRootRegistered == 0)
+	{
+		ompRootRegistered = 1;
+#pragma omp parallel
+		{
+			ompRootRegistered = 1;
+		}
+	}
+
 	g_root = new Wm_OHOS();
 	wm = g_root;
 
@@ -1242,14 +1271,78 @@ extern "C" void gds3d_set_export_progress_callback(void (*callback)(int percent)
 	set_geo_progress_callback(callback);
 }
 
+// Waiter thread of an async stop (see gds3d_stop): waits for the
+// cancelled geo export to unwind, then reports to the UI thread
+// through the stop wait callback so the teardown runs there
+static void spawn_stop_waiter(void)
+{
+	std::thread([]{
+		wait_geo_export_done();
+		if(g_stop_wait_callback != NULL)
+			g_stop_wait_callback();
+	}).detach();
+}
+
 extern "C" void gds3d_stop(void)
 {
 	if(g_root == NULL)
 		return;
 
-	// A running background geo export reads the object tree: wait for
-	// it before the engine is torn down
-	wait_geo_export_done();
+	// A running background geo export reads the object tree the
+	// teardown frees: it must be finished before the engine may be
+	// deleted. Waiting here would block the UI thread for the whole
+	// export (THREAD_BLOCK_6S appfreeze when the user restarts the
+	// viewer from a menu while an export runs), so when an export is
+	// active the stop only arms a waiter (which requests the
+	// cancellation) and returns immediately: the waiter reports
+	// through the stop wait callback and the real teardown
+	// (gds3d_stop_sync) then runs on the UI thread
+	// (gds3d_stop_wait_complete)
+	if(is_geo_export_running())
+	{
+		if(!g_stop_pending)
+		{
+			g_stop_pending = true;
+			GDS3D_LOGI("Geo export running: stop deferred to background waiter");
+			spawn_stop_waiter();
+		}
+		// Else: a waiter is already armed for this pending stop
+		return;
+	}
+
+	// No export running. While a stop is pending the queued stop wait
+	// handler completes the teardown shortly (the pending flag also
+	// keeps a stop from tearing the engine down twice)
+	if(!g_stop_pending)
+		gds3d_stop_sync();
+}
+
+extern "C" int gds3d_stop_wait_complete(void)
+{
+	// Stale report: the stop was already completed
+	if(!g_stop_pending)
+		return 0;
+
+	// A new export started while the stop was pending (the waiter only
+	// waited for the previous one): cancel it and wait again
+	if(is_geo_export_running())
+	{
+		GDS3D_LOGI("New geo export during pending stop: waiting again");
+		spawn_stop_waiter();
+		return 0;
+	}
+
+	gds3d_stop_sync();
+	return 1;
+}
+
+extern "C" void gds3d_stop_sync(void)
+{
+	if(g_root == NULL)
+	{
+		g_stop_pending = false;
+		return;
+	}
 
 	// Full teardown: the viewer can be started again with other files
 	// (gds3d_main creates a fresh Wm_OHOS)
@@ -1258,4 +1351,16 @@ extern "C" void gds3d_stop(void)
 	delete g_root;
 	g_root = NULL;
 	wm = NULL;
+
+	g_stop_pending = false;
+}
+
+extern "C" int gds3d_is_stopping(void)
+{
+	return g_stop_pending ? 1 : 0;
+}
+
+extern "C" void gds3d_set_stop_wait_callback(void (*callback)(void))
+{
+	g_stop_wait_callback = callback;
 }

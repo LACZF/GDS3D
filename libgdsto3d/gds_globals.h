@@ -54,6 +54,16 @@ extern int verbose_output;
 
 void v_printf(const int level, const char *fmt, ...); // Message feedback
 
+// Cooperative cancellation of the background GEO export: set by the
+// engine shutdown so the long export loops (clipper simplification,
+// Voronoi tessellation, mesh size propagation) stop within seconds and
+// the shutdown can wait for the export thread before the engine data
+// they read is freed (otherwise the export dereferences a torn down
+// engine: NULL WindowManager, freed polygons)
+void cancel_geo_export(void);
+bool geo_export_cancelled(void);
+void reset_geo_export_cancel(void);
+
 char* remove_extension(const char *filename);
 char* remove_extension(const std::string& filename);
 char* getfilename(const char *filename);

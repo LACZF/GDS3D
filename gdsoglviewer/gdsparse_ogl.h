@@ -143,9 +143,14 @@ void set_geo_export_callback(void (*callback)(const char *path));
 // export runs at a time, a second request is ignored
 void async_geo_export(class GDSObject_ogl *object, bool flat);
 
-// Wait for a running background geo export to finish (viewer
-// shutdown): the export reads the object tree shared with the render
-// thread
+// Whether the background geo export is currently running (viewer
+// shutdown defers its teardown while it is)
+bool is_geo_export_running(void);
+
+// Cancel a running background geo export and wait for it to finish
+// (viewer shutdown). Runs on the async stop waiter thread, never on
+// the UI thread: the export reads the object tree shared with the
+// render thread and must be done before the engine is torn down
 void wait_geo_export_done(void);
 #endif
 

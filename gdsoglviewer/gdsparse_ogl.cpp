@@ -103,6 +103,9 @@ void async_geo_export(GDSObject_ogl *object, bool flat)
 	}
 	OHOS_LOGI("Geo export starting, flat=%{public}d object=%{public}s",
 		(int)flat, (object && object->GetName()) ? object->GetName() : "(null)");
+	// A previous shutdown may have requested cancellation of the last
+	// export: clear it so this new export runs to completion
+	reset_geo_export_cancel();
 	reset_geo_progress();
 	report_geo_progress(0);
 	std::thread([object, flat]() {
@@ -120,7 +123,15 @@ void async_geo_export(GDSObject_ogl *object, bool flat)
 		// polygons) without creating it, so check it exists first
 		std::string path = geo_export_path(object, flat);
 		struct stat st;
-		if(geo_export_callback != NULL && stat(path.c_str(), &st) == 0 && st.st_size > 0)
+		if(geo_export_cancelled())
+		{
+			// The export was cancelled (viewer stop/restart): the file
+			// is incomplete, do not offer it to the save picker, just
+			// close the progress overlay
+			OHOS_LOGI("Geo export cancelled: not reporting partial %{public}s", path.c_str());
+			report_geo_progress(100);
+		}
+		else if(geo_export_callback != NULL && stat(path.c_str(), &st) == 0 && st.st_size > 0)
 		{
 			report_geo_progress(100);
 			OHOS_LOGI("Geo export wrote %{public}s (%{public}lld bytes), reporting to UI",
@@ -140,13 +151,23 @@ void async_geo_export(GDSObject_ogl *object, bool flat)
 	}).detach();
 }
 
+bool is_geo_export_running(void)
+{
+	return geo_export_running.load();
+}
+
 void wait_geo_export_done(void)
 {
 	// The export writes the object tree shared with the render thread:
-	// wait for a running export before the engine is torn down. Give
-	// up after a minute so a stuck export cannot block shutdown
-	// forever (the process dies anyway, an unfinished file is lost)
-	for(int i = 0; i < 6000 && geo_export_running.load(); i++)
+	// wait for a running export before the engine is torn down. Request
+	// cancellation first so the export's long loops (clipper, Voronoi,
+	// mesh size propagation) stop within seconds instead of running to
+	// completion. No timeout: this runs on the async stop waiter thread
+	// (never on the UI thread), and the engine must not be freed while
+	// the export still reads it — a stuck export leaves the engine
+	// alive until the process dies instead of tearing it down
+	cancel_geo_export();
+	while(geo_export_running.load())
 		usleep(10000);
 }
 #endif
