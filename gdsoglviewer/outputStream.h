@@ -60,6 +60,13 @@ private:
 	// List of poly devided by space area
 	map < GDS3DBB, GeoPolySpace> PolyBySpace;
 
+	// Flat mirror of PolyBySpace rebuilt in Check(): GetPolyNear can
+	// scan the spaces without walking the std::map nodes, and the
+	// polygon count of the index lets Check() verify the index without
+	// rescanning every space on each query
+	vector<pair<GDS3DBB, GeoPolySpace*>> space_list;
+	size_t indexed_size = 0;
+
 public:
 	void SetLayerList(vector<struct ProcessLayer*> layer_list);
 	void Add(GeoPolygon* poly);
@@ -144,7 +151,7 @@ public:
 	GeoPolygon * Convert_ClipperPolyNode(const ClipperLib::PolyNode pNode, ProcessLayer * Layer);
 	//GeoPolygon * Convert_ClipperPolyNode(ClipperLib::PolyNode * pNode, ProcessLayer * Layer);
 	vector<GeoPolygon*> SimplifyPolyItems(vector<GDSPolygon*> PolygonItems, ProcessLayer * Layer);
-	vector<GeoPolygon*> GetContactPolyItems(GeoPolygon * poly, vector<GeoPolygon*> PolygonItems, bool Top);
+	vector<GeoPolygon*> GetContactPolyItems(GeoPolygon * poly, const vector<GeoPolygon*>& PolygonItems, bool Top);
 };
 
 // Directory the GMSH .geo exports are written to ("Gmsh_OutPut" next

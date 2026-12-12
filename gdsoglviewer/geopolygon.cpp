@@ -311,10 +311,10 @@ bool GeoPolygon::isPolygonInside(GeoPolygon& poly) {
 	else { inside = false; }
 	return inside;
 }
-vector<GeoPolygon*> GeoPolygon::FindPolyInside(vector<GeoPolygon*> PolygonItems, bool all) {
+vector<GeoPolygon*> GeoPolygon::FindPolyInside(const vector<GeoPolygon*>& PolygonItems, bool all) {
 	return FindPolyInside(PolygonItems, all, GetLayer());
 }
-vector<GeoPolygon*> GeoPolygon::FindPolyInside(vector<GeoPolygon*> PolygonItems, bool all, ProcessLayer *Layer) {
+vector<GeoPolygon*> GeoPolygon::FindPolyInside(const vector<GeoPolygon*>& PolygonItems, bool all, ProcessLayer *Layer) {
 	// Find Polygon inside one Hole
 	vector<GeoPolygon*> PolyList;
 	vector<GeoPolygon*> PolyResList;
@@ -367,7 +367,7 @@ vector<GeoPolygon*> GeoPolygon::FindPolyInside(vector<GeoPolygon*> PolygonItems,
 }
 
 
-vector<GeoPolygon*> GeoPolygon::FindPolyInsideHoles(vector<GeoPolygon*> PolygonItems) {
+vector<GeoPolygon*> GeoPolygon::FindPolyInsideHoles(const vector<GeoPolygon*>& PolygonItems) {
 	// Find Polygon inside Holes
 	vector<GeoPolygon*> PolyResList;
 	vector<GeoPolygon*> PolyList;
@@ -1520,16 +1520,16 @@ string GeoPolygon::GetTopLoopLinesID()
 	return to_string(Surface - 1);
 }
 
-string GeoPolygon::GetBottomSurfaceIDList(vector<GeoPolygon*> PolygonItems) {
+string GeoPolygon::GetBottomSurfaceIDList(const vector<GeoPolygon*>& PolygonItems) {
 	return GetBottomSurfaceIDList(PolygonItems, GetLayer());
 }
-string GeoPolygon::GetBottomSurfaceIDList(vector<GeoPolygon*> PolygonItems, bool wHole) {
+string GeoPolygon::GetBottomSurfaceIDList(const vector<GeoPolygon*>& PolygonItems, bool wHole) {
 	return GetBottomSurfaceIDList(PolygonItems, GetLayer(), wHole);
 }
-string GeoPolygon::GetBottomSurfaceIDList(vector<GeoPolygon*> PolygonItems, ProcessLayer *layer) {
+string GeoPolygon::GetBottomSurfaceIDList(const vector<GeoPolygon*>& PolygonItems, ProcessLayer *layer) {
 	return GetBottomSurfaceIDList(PolygonItems, layer, true);
 }
-string GeoPolygon::GetBottomSurfaceIDList(vector<GeoPolygon*> PolygonItems, ProcessLayer *layer, bool wHole)
+string GeoPolygon::GetBottomSurfaceIDList(const vector<GeoPolygon*>& PolygonItems, ProcessLayer *layer, bool wHole)
 { // Find all surfaces include those in holes
 	vector<GeoPolygon*> PolyList;
 	string Ans;
@@ -1549,11 +1549,11 @@ string GeoPolygon::GetBottomSurfaceIDList(vector<GeoPolygon*> PolygonItems, Proc
 		return Ans;
 	}
 }
-string GeoPolygon::GetBottomSurfaceIDListOf(vector<GeoPolygon*> PolygonItems, ProcessLayer *layer) {
+string GeoPolygon::GetBottomSurfaceIDListOf(const vector<GeoPolygon*>& PolygonItems, ProcessLayer *layer) {
 	return GetBottomSurfaceIDListOf(PolygonItems, layer, true);
 }
 
-string GeoPolygon::GetBottomSurfaceIDListOf(vector<GeoPolygon*> PolygonItems, ProcessLayer *layer, bool wHole)
+string GeoPolygon::GetBottomSurfaceIDListOf(const vector<GeoPolygon*>& PolygonItems, ProcessLayer *layer, bool wHole)
 { // Find all surfaces include those in holes
 	vector<GeoPolygon*> PolyList;
 	string Ans = "";

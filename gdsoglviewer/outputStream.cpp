@@ -27,6 +27,7 @@
 #include "outputStream.h"
 #include "gdsobject_ogl.h"
 #include <algorithm>
+#include <chrono>
 #include "Voronoi3D.h"
 //#include "../libgdsto3d/clipper/clipper.hpp"
 using namespace ClipperLib;
@@ -879,6 +880,53 @@ void Output::Geometry() {
 #ifdef __OHOS__
 	OHOS_LOGI("Geometry writing %{public}s", OutFileName.c_str());
 #endif
+	// Wall clock of the write phase, logged at each sub phase to
+	// profile the export on platforms without a console
+	std::chrono::steady_clock::time_point write_start = std::chrono::steady_clock::now();
+	// Write phase progress: report as percent 96 to 99 of the export,
+	// the counter covers the via, metal, dielectric and combine loops
+	// so the progress keeps moving during the long write phase (the
+	// clipper simplification reports 0 to 50, the Voronoi phase 50 to
+	// 80 and the mesh size propagation 80 to 95, percent 100 is
+	// reported by the async export thread once the file is complete)
+	size_t write_total = 0;
+	for (size_t k = 0; k < FullGDSItems.size(); k++) {
+		size_t poly_cnt = FullGDSItems[k]->FullPolygonItems.size();
+		size_t outline_cnt = FullGDSItems[k]->OutLinesItems.size();
+		for (size_t i = 0; i < FullGDSItems[k]->layer_list.size(); i++) {
+			ProcessLayer *cnt_layer = FullGDSItems[k]->layer_list[i];
+			if (strcmp(cnt_layer->Name, "HEATLAYER") == 0)
+				continue;
+			// Via writing loop iterates all polygons per non metal layer
+			if (cnt_layer->Metal != 1)
+				write_total += poly_cnt;
+		}
+		// Metal writing loop iterates all polygons per metal layer
+		for (size_t i = 0; i < FullGDSItems[k]->layer_list.size(); i++) {
+			ProcessLayer *cnt_layer = FullGDSItems[k]->layer_list[i];
+			if (cnt_layer->Metal == 1)
+				write_total += poly_cnt;
+		}
+		// Dielectric writing loop iterates the outline items
+		write_total += outline_cnt;
+		// Dielectric combine loop iterates the non top outline items
+		// pairwise (top layer outlines are skipped on both sides)
+		size_t combine_cnt = 0;
+		for (size_t i = 0; i < outline_cnt; i++) {
+			ProcessLayer *cnt_layer = FullGDSItems[k]->OutLinesItems[i]->GetLayer();
+			if (cnt_layer->Top && !cnt_layer->Metal)
+				continue;
+			combine_cnt += 1;
+		}
+		write_total += combine_cnt * combine_cnt;
+		// HEATLAYER post processing iterates the polygons once
+		for (size_t i = 0; i < FullGDSItems[k]->layer_list.size(); i++) {
+			ProcessLayer *cnt_layer = FullGDSItems[k]->layer_list[i];
+			if (strcmp(cnt_layer->Name, "HEATLAYER") == 0)
+				write_total += poly_cnt;
+		}
+	}
+	size_t write_done = 0;
 	
 	fprintf(file, "//Geo File Generate by GDS3D %s\n", GDS3D_VERSION);
 	double Unit =0;
@@ -988,6 +1036,9 @@ void Output::Geometry() {
 					}
 
 					Polygon(cur_GDS->FullPolygonItems[j], do_layer);
+				write_done += 1;
+				if (write_total > 0)
+					report_geo_progress(96 + (int)(3 * write_done / write_total));
 				}
 			}
 			v_printf(0, "\r                                               \r");
@@ -995,6 +1046,10 @@ void Output::Geometry() {
 		}
 	}// GDS Loop
 	v_printf(0, "Via Writing Geometry Done\n");
+#ifdef __OHOS__
+	OHOS_LOGI("Geometry via write done in %{public}lld ms",
+		(long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - write_start).count());
+#endif
 	
 	for (size_t k = 0; k < FullGDSItems.size(); k++) {
 		cur_GDS = FullGDSItems[k];
@@ -1029,11 +1084,14 @@ void Output::Geometry() {
 						wm->timer(time, 1);
 					}
 
-					if (false && strcmp(do_layer->Name, "HEATLAYER") == 0 && cur_GDS->FullPolygonItems[j]->GetLayer() == do_layer) {
-						HeatLayer(cur_GDS->FullPolygonItems[j], cur_GDS);
-					}
-					else
-						Polygon(cur_GDS->FullPolygonItems[j], do_layer);
+				if (false && strcmp(do_layer->Name, "HEATLAYER") == 0 && cur_GDS->FullPolygonItems[j]->GetLayer() == do_layer) {
+					HeatLayer(cur_GDS->FullPolygonItems[j], cur_GDS);
+				}
+				else
+					Polygon(cur_GDS->FullPolygonItems[j], do_layer);
+				write_done += 1;
+				if (write_total > 0)
+					report_geo_progress(96 + (int)(3 * write_done / write_total));
 				} // PolyLoop
 			}
 			v_printf(0, "\r                                               \r");
@@ -1044,11 +1102,18 @@ void Output::Geometry() {
 		for (size_t j = 0; j < cur_GDS->OutLinesItems.size(); j++) {
 			GeoPolygon *Outline = cur_GDS->OutLinesItems[j];
 			Polygon(Outline, Outline->GetLayer(), true /*dielectrique*/);
+			write_done += 1;
+			if (write_total > 0)
+				report_geo_progress(96 + (int)(3 * write_done / write_total));
 		}
 		v_printf(0, "\r                                               \r");
 		fflush(stdout);
 
 	}// GDS Loop
+#ifdef __OHOS__
+	OHOS_LOGI("Geometry metal and dielectric write done in %{public}lld ms",
+		(long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - write_start).count());
+#endif
 	ProcessLayer *HeatLayerHigh = NULL;
 	
 	for (size_t k = 0; k < FullGDSItems.size(); k++) {
@@ -1087,6 +1152,9 @@ void Output::Geometry() {
 
 					Recombine(Outline, layer);
 				}
+				write_done += 1;
+				if (write_total > 0)
+					report_geo_progress(96 + (int)(3 * write_done / write_total));
 			}
 		}// Layers Loop
 
@@ -1101,6 +1169,9 @@ void Output::Geometry() {
 					if (strcmp(poly->GetLayer()->Name, "HEATLAYER") == 0) {
 						HeatLayer_PostProcess(poly, cur_GDS);
 					}
+					write_done += 1;
+					if (write_total > 0)
+						report_geo_progress(96 + (int)(3 * write_done / write_total));
 				}
 				HeatLayerHigh = do_layer;
 			}
@@ -1108,6 +1179,10 @@ void Output::Geometry() {
 
 	}// GDS Loop
 	EndGeo = EndGeo + "Coherence;\n";
+#ifdef __OHOS__
+	OHOS_LOGI("Geometry recombine done in %{public}lld ms",
+		(long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - write_start).count());
+#endif
 	
 	//If no HEATLAYER
 	if(HeatLayerHigh == NULL){
@@ -1230,6 +1305,10 @@ void Output::Geometry() {
 		}
 	}
 	fclose(file);
+#ifdef __OHOS__
+	OHOS_LOGI("Geometry write done in %{public}lld ms",
+		(long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - write_start).count());
+#endif
 
 }
 
@@ -2833,7 +2912,7 @@ vector<GeoPolygon*>  Output::SimplifyPolyItems(vector<GDSPolygon*> PolygonItems,
 	return PolygonItemsOutVec;
 }
 
-vector<GeoPolygon *> Output::GetContactPolyItems(GeoPolygon *poly, vector<GeoPolygon*> PolygonItems, bool Top) {
+vector<GeoPolygon *> Output::GetContactPolyItems(GeoPolygon *poly, const vector<GeoPolygon*>& PolygonItems, bool Top) {
 	vector<GeoPolygon *> ContactPolyItems;
 	GeoPolygon *cur_poly;
 	for (size_t i = 0; i < PolygonItems.size(); i++) {
@@ -2957,15 +3036,13 @@ vector<GeoPolygon*> GeoPolygonSort::GetPolyNear(GDS3DBB BBox)
 	//PolygonSort::GetPolyNear(BBox);
 	Check();
 	vector<GeoPolygon*> poly_list;
-	vector<GeoPolygon*> polycheck_list;
-	for (map<GDS3DBB, GeoPolySpace>::iterator BB_it = PolyBySpace.begin(); BB_it != PolyBySpace.end(); ++BB_it) {
-		GDS3DBB cur_BB = BB_it->first;
-		if (cur_BB.intersect(BBox, cur_BB)) {
-			polycheck_list = BB_it->second.polys;
-			for (size_t i = 0; i < polycheck_list.size(); i++) {
-				GeoPolygon *cur_poly = polycheck_list[i];
-				poly_list.push_back(cur_poly);
-			}
+	// Scan the flat mirror of the spaces instead of the std::map: same
+	// spaces but a cache friendly iteration without tree node pointer
+	// chasing (the index is rebuilt in Check() whenever polys change)
+	for (size_t i = 0; i < space_list.size(); i++) {
+		if (space_list[i].first.intersect(BBox, space_list[i].first)) {
+			vector<GeoPolygon*> &polycheck_list = space_list[i].second->polys;
+			poly_list.insert(poly_list.end(), polycheck_list.begin(), polycheck_list.end());
 		}
 	}
 	return poly_list;
@@ -3160,16 +3237,27 @@ bool GeoPolygonSort::Find(GDS3DBB BB) {
 
 void GeoPolygonSort::Check()
 {
-	if (polys.Get().size() != GetPolyBySpaceSize()) {
-		PolyBySpace.clear();
+	// Compare against the cached polygon count of the index: the
+	// previous rescan of every space (GetPolyBySpaceSize) made each
+	// GetPolyNear query walk the whole map just to verify the index
+	if (polys.Get().size() == indexed_size) {
+		return;
+	}
+	PolyBySpace.clear();
 
-		// Update 
-		if (polys.Get().size() > POLYAREAGROUP) {
-			SpaceDiv(polys);
-		}
-		else {
-			PolyBySpace[polys.GetBB()] = polys;
-		}
+	// Update 
+	if (polys.Get().size() > POLYAREAGROUP) {
+		SpaceDiv(polys);
+	}
+	else {
+		PolyBySpace[polys.GetBB()] = polys;
+	}
+	// Rebuild the flat mirror and refresh the cached index size
+	space_list.clear();
+	indexed_size = 0;
+	for (map<GDS3DBB, GeoPolySpace>::iterator BB_it = PolyBySpace.begin(); BB_it != PolyBySpace.end(); ++BB_it) {
+		space_list.push_back(make_pair(BB_it->first, &BB_it->second));
+		indexed_size += BB_it->second.size();
 	}
 }
 
