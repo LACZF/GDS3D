@@ -120,11 +120,20 @@ bool WinTopmap::Event(int event, int data, int x, int y, bool shift, bool contro
 		block = false;
 		break;
 	case LV_EVENT_SELECTED_CHANGED:
-		if (eventinfo.Item) {			
+		if (eventinfo.Item) {
 			wm->getWorld()->SetTopcell(eventinfo.Item->Text.c_str());
-			wm->getWorld()->initWorld();			
+			wm->getWorld()->initWorld();
 			wm->getWorld()->init_viewposition();
-			
+
+			// Reset the layers as well, like the reset button: a new
+			// top cell is a fresh look at the layout, so restore the
+			// visibility every layer was loaded with and drop the
+			// highlighted net list
+			if (wm->getProcess() != NULL)
+				wm->getProcess()->ResetVisibility();
+			if (wm->getWorld()->_Objects != NULL)
+				wm->getWorld()->_Objects->ClearNetList();
+
 			/*
 			if(_mouse_control) {
 				wm->show_mouse();
@@ -144,7 +153,23 @@ bool WinTopmap::Event(int event, int data, int x, int y, bool shift, bool contro
 	return block;
 }
 
+void WinTopmap::sync_selection(struct ListItem *item)
+{
+	unsigned int i;
+
+	while (item) {
+		item->Selected = (strcmp(item->Text.c_str(), wm->getWorld()->_topcell->GetName()) == 0);
+		for (i = 0; i < item->Children.size(); i++)
+			sync_selection(item->Children[i]);
+		item = item->NextItem;
+	}
+}
+
 void WinTopmap::Draw()
 {
+	// Keep the selection in sync with the engine's current top cell
+	// (it may have changed through the reset button meanwhile)
+	sync_selection(GetFirst());
+
 	ListView::Draw();
 }

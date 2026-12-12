@@ -43,6 +43,12 @@
 // The single window manager instance (wm is declared extern in gdsoglviewer/windowmanager.h)
 static Wm_OHOS *g_root = NULL;
 
+// The top cell the viewer was loaded with (recorded by gds3d_main after
+// the parse completed). The reset button restores it: a top cell picked
+// in the top map window is a transient inspection state, reset returns
+// to the very first layout view
+static std::string g_initialTopcell;
+
 // Async stop state (see gds3d_stop): set while the background waiter
 // thread waits for a cancelled geo export to unwind, before the actual
 // teardown runs on the UI thread. Only touched on the UI thread.
@@ -1184,6 +1190,8 @@ extern "C" int gds3d_main(const char *processFile, const char *gdsFile, const ch
 	if(lastSlash != std::string::npos)
 		set_geo_export_dir((screenshotDir.substr(0, lastSlash) + "/Gmsh_OutPut").c_str());
 
+	g_initialTopcell.clear();
+
 	if(g_root->main(processFile, gdsFile, topcell, (OHNativeWindow *)nativeWindow) != 0)
 	{
 		delete g_root;
@@ -1191,6 +1199,12 @@ extern "C" int gds3d_main(const char *processFile, const char *gdsFile, const ch
 		wm = NULL;
 		return 1;
 	}
+
+	// Remember the top cell the viewer came up with: the reset button
+	// restores it when the user switched to another top cell in the
+	// top map window
+	if(g_root->getWorld() != NULL && g_root->getWorld()->_topcell != NULL)
+		g_initialTopcell = g_root->getWorld()->_topcell->GetName();
 
 	return 0;
 }
@@ -1246,15 +1260,26 @@ extern "C" void gds3d_center_view(void)
 extern "C" void gds3d_reset_view(void)
 {
 	if(g_root != NULL && g_root->getWorld() != NULL) {
-		g_root->getWorld()->init_viewposition();
+		GDSParse_ogl *world = g_root->getWorld();
+
+		// Restore the top cell the viewer was loaded with: a top cell
+		// picked in the top map window is a transient inspection
+		// state, reset returns to the very first layout view
+		if(world->_topcell != NULL && !g_initialTopcell.empty()
+			&& strcmp(world->_topcell->GetName(), g_initialTopcell.c_str()) != 0) {
+			world->SetTopcell(g_initialTopcell.c_str());
+			world->initWorld();
+		}
+
+		world->init_viewposition();
 		// Reset the layers together with the view: restore the
 		// visibility of every layer to the state the process file was
 		// loaded with and drop the highlighted net list (same as the
 		// other places that change the layer visibility)
 		if(g_root->getProcess() != NULL)
 			g_root->getProcess()->ResetVisibility();
-		if(g_root->getWorld()->_Objects != NULL)
-			g_root->getWorld()->_Objects->ClearNetList();
+		if(world->_Objects != NULL)
+			world->_Objects->ClearNetList();
 	}
 }
 

@@ -29,6 +29,10 @@ class WinTopmap : public ListView
 {
 private:
 	void build_topcell_list(class GDSObject *object, struct ListItem *parent);
+	// Recursively (re)select the list item matching the engine's
+	// current top cell: the top cell can change outside this window
+	// (the reset button restores the initially loaded one)
+	void sync_selection(struct ListItem *item);
 
 public:
 	WinTopmap();
