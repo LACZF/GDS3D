@@ -1,3 +1,20 @@
+New in v2.0.3:
+
+- Fixed the crash and application freeze when stopping the viewer (for
+  example loading a new file) while a GEO export is running: the export
+  is now cancelled and waited for safely instead of racing the viewer
+  shutdown.
+- The reset button (复位) restores the initially loaded top cell again
+  (a selected top cell is no longer kept), and selecting a top cell in
+  the top cell window also resets the layer visibility and the
+  highlighted net.
+- Faster GEO export on large layouts: the spatial index lookups of the
+  write phase no longer rescan every space cell on each query and the
+  geometry helpers no longer copy the full polygon lists.
+- The GEO export progress now advances through the write phase (96 to
+  99 percent) instead of sitting flat at 96 percent until the file is
+  complete, and each write sub phase duration is logged.
+
 New in v2.0.2:
 
 - Non-blocking GEO export (F): the export runs on a background thread
