@@ -109,6 +109,11 @@ add_library(${MODULE_NAME} SHARED ${GDS3D_SOURCES})
 target_compile_options(${MODULE_NAME} PRIVATE
     -fvisibility=hidden
     -fvisibility-inlines-hidden
+    # The OHOS toolchain file passes --gcc-toolchain to every compile
+    # command; clang flags it as unused during compilation on every
+    # single file, drowning the build log in warnings. Suppress that
+    # toolchain noise.
+    -Wno-unused-command-line-argument
 )
 
 if(NOT GDS3D_BUILD_RENDERER)

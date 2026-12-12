@@ -136,12 +136,34 @@ struct Index {
       return '';
     }
     const dest: string = `${context.filesDir}/${destName}`;
-    const src = fs.openSync(uri, fs.OpenMode.READ_ONLY);
-    const dst = fs.openSync(dest, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
-    fs.copyFileSync(src.fd, dst.fd);
-    fs.closeSync(src);
-    fs.closeSync(dst);
+    let src: fs.File | null = null;
+    let dst: fs.File | null = null;
+    try {
+      src = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+      dst = fs.openSync(dest, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      fs.copyFileSync(src.fd, dst.fd);
+    } catch (error) {
+      console.error(`copyToSandbox failed: ${JSON.stringify(error)}`);
+      return '';
+    } finally {
+      this.closeFile(src);
+      this.closeFile(dst);
+    }
     return dest;
+  }
+
+  // Close a file opened by copyToSandbox; by the time we get here the
+  // copy has already succeeded or failed, so a close error must not
+  // overwrite its result
+  private closeFile(file: fs.File | null): void {
+    if (!file) {
+      return;
+    }
+    try {
+      fs.closeSync(file);
+    } catch (error) {
+      console.error(`closeFile failed: ${JSON.stringify(error)}`);
+    }
   }
 
   // Stop the viewer and start it again with the files from AppStorage
@@ -392,7 +414,8 @@ struct Index {
         // keeps every touch screen event.
         .parallelGesture(
           PinchGesture({ fingers: 2 })
-            .onActionStart((event: GestureEvent) => {
+            .onActionStart(() => {
+              // Only reset the scale baseline; no event data needed
               this.lastPinchScale = 1.0;
             })
             .onActionUpdate((event: GestureEvent) => {

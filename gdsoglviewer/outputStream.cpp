@@ -2335,7 +2335,7 @@ vector<GeoPolygon*>  Output::SimplifyPolyItems_wClipper(vector<GDSPolygon*> Poly
 		tmpPolyList.push_back(tmpPoly);
 	}
 
-	if (wm->mergeVia & PolygonOnLayer.size() > 10 && !Layer->Metal && Layer->MinSpace > 0) {
+	if (wm->mergeVia && PolygonOnLayer.size() > 10 && !Layer->Metal && Layer->MinSpace > 0) {
 		ClipperOffset co;
 		v_printf(0, "\rLayer %s merge (%zd)", Layer->Name, PolygonOnLayer.size());
 		fflush(stdout);

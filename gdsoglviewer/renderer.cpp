@@ -41,7 +41,10 @@
 
 // Define extensions
 #ifndef __APPLE__
-// Warn if compiling without OpenGL extensions
+// Warn if compiling without OpenGL extensions (not on HarmonyOS: the
+// GL1 compatibility layer provides the extension defines there, so
+// these messages are only build log noise)
+#if !defined(__OHOS__)
 #ifndef GL_ARB_vertex_buffer_object
 	#pragma message "  GL_ARB_vertex_buffer_object not available during compiling."
 #endif
@@ -57,6 +60,7 @@
 #ifndef GL_EXT_framebuffer_blit
 	#pragma message "  GL_EXT_framebuffer_multisample not available during compiling."
 #endif
+#endif // __OHOS__
 // Extension Function Pointers
 #ifdef GL_ARB_vertex_buffer_object
 PFNGLGENBUFFERSARBPROC glGenBuffersARB = NULL;					// VBO Name Generation Procedure

@@ -79,7 +79,7 @@ public:
 	static bool contain(char* source, char character);
 };
 
-double GetLineValue(char * line, char *ID);
+double GetLineValue(char * line, const char *ID);
 /*
  * We need byte swapping functions.
  * If these exist for a particular platform, use the (presumably) optimised

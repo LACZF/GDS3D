@@ -347,7 +347,7 @@ bool StrCalc::contain(char* source, char character)
 	return false;
 }
 
-double GetLineValue(char * line, char *ID) {
+double GetLineValue(char * line, const char *ID) {
 	char *Expr_Str;
 	double ans;
 
